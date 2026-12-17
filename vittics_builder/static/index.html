@@ -849,7 +849,7 @@ function decisionCard(a, me) {
       <button data-decide="rejected" data-choice="drop" data-id="${a.id}">Drop</button>` : `
       ${a.kind === "release_blocked" ? `
         <span class="muted">Release stays blocked until verification passes.</span>
-        ${/^Human verification required/.test(a.title) ? `<button class="primary" data-decide="approved" data-choice="accept" data-id="${a.id}" title="Needs a reason in the box">Accept without human checks</button>` : ""}
+        ${/^Human verification required/.test(a.title) ? `<button class="primary" data-decide="approved" data-choice="verified" data-id="${a.id}" title="Record the checks and results in the box">Confirm missing checks passed</button><button data-decide="approved" data-choice="accept" data-id="${a.id}" title="Needs a reason in the box">Accept without human checks</button>` : ""}
         <button data-decide="rejected" data-choice="wait" data-id="${a.id}">Wait for human verification</button>
         <button data-decide="rejected" data-choice="retry" data-id="${a.id}">Retry verification</button>
         <button data-decide="rejected" data-choice="repair" data-id="${a.id}">Request code repair</button>` : `

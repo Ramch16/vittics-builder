@@ -952,21 +952,25 @@ class Pipeline:
         self.releasing.add(pid)
         release_started = now()
         try:
-            release_findings, human_only = [], ""
+            release_findings = []
             # Agents' sandboxes cannot reach Docker, databases, local ports or browsers, so the checks run here first:
             # real failures go straight back to Engineering, and QA reviews with the real results in hand.
             # Only the checks the CTO approved are run.
             if not self._contract_unchanged(p, ws):
                 return
-            self.db.log("work", "Running the product's acceptance checks on this computer.", p["id"])
-            checked = self._host_checks(p, ws)
+            waiver = self._waiver(p, ws)
+            checked = self._current_release_evidence(pid, ws, waiver.get("ledger_id")) if waiver else None
+            if checked:
+                self.db.log("work", "Reusing executable verification for the unchanged candidate.", pid)
+            else:
+                self.db.log("work", "Running the product's acceptance checks on this computer.", pid)
+                checked = self._host_checks(p, ws)
             ws.commit("Executable product verification")
             checked_head = ws.git("rev-parse", "HEAD").strip()
             if not checked["passed"]:
                 self._release_failure(p, self._check_findings(checked))
                 return
             qa = self.org.pick(kind="qa")
-            waiver = self._waiver(p, ws)
             if waiver:
                 qa = None                      # the same source was already checked; the CTO accepted what only a person can check
                 self.db.log("work", f"Release QA not repeated: {waiver['by']} accepted the human-only checks for this exact version.", p["id"])
@@ -998,11 +1002,20 @@ class Pipeline:
                 and integration.review.get("acceptance")
                 and any(c.get("status") == "unverified" for c in integration.review["acceptance"])
                 and not any(c.get("status") == "failed" for c in integration.review["acceptance"]))
-            if verification_only and self.small(pid):
-                # Nothing failed; only checks a person must do are left. A small project goes on and says so.
-                human_only = "; ".join(c.get("criterion", "") for c in integration.review["acceptance"] if c.get("status") == "unverified")[:600]
-                self.db.log("work", "Release QA found nothing failing; the checks only a person can do were not run (small project, continuing).", p["id"])
-                release_findings, verification_only = [], False
+            if verification_only:
+                release_findings.extend(
+                    f"Missing check: {c['criterion']} — {c['evidence']}"
+                    for c in integration.review["acceptance"] if c.get("status") == "unverified"
+                )
+                # QA can write tracked files. Refresh evidence before the hold if those inputs changed.
+                if source_fingerprint(ws) != checked.get("source_sha256"):
+                    checked = self._host_checks(p, ws)
+                    ws.commit("Executable product verification")
+                if not checked["passed"]:
+                    self._release_failure(p, self._check_findings(checked))
+                    return
+                self._release_failure(p, release_findings, verification_only=True, ledger_id=checked.get("ledger_id"))
+                return
             if release_findings:
                 self._release_failure(p, release_findings, verification_only=verification_only)
                 return
@@ -1036,9 +1049,9 @@ class Pipeline:
                            "(not built into this release):\n" + "\n".join(f"- {ticket_key(t['id'])} {t['title']}" for t in later))
             if (ratio := self._docs_ratio(ws)):
                 report += "\n\n" + ratio
-            if human_only:
-                report += "\n\nNot checked by a person (no agent can do these; nothing failed): " + human_only
-            if waiver:
+            if waiver and waiver.get("verified"):
+                report += f"\n\nManual verification reported by {waiver['by']}: {waiver['reason']}"
+            elif waiver:
                 report += (f"\n\nNot checked by a person: {waiver['by']} accepted the checks only a person can do "
                            f"(real keys, zoom, contrast, screen reader) without doing them. Their reason: {waiver['reason']}")
             inconclusive = self._inconclusive.pop(pid, [])
@@ -1047,7 +1060,8 @@ class Pipeline:
                            + "\n".join(f"- {line}" for line in inconclusive))
             self._approval(p["id"], "release", "cto", f"Release {p['name']}", report,
                            {"verified_head": ws.git("rev-parse", "HEAD"), "inconclusive": inconclusive,
-                            "ledger_id": checked.get('ledger_id')})
+                            "ledger_id": checked.get('ledger_id'),
+                            "manual_waived": bool(waiver and not waiver.get("verified"))})
             self._stage(p["id"], "release_approval")
         finally:
             self.releasing.discard(pid)
@@ -1240,7 +1254,7 @@ class Pipeline:
             return ""
 
     def _waiver(self, p: dict, ws: Workspace) -> dict | None:
-        """The CTO's acceptance of unverified items, only while the source is exactly what they accepted."""
+        """The CTO's recorded resolution of missing checks for this exact source."""
         row = self.db.one("SELECT waiver FROM projects WHERE id=?", p["id"])
         w = json.loads(row["waiver"]) if row and row["waiver"] else None
         try:
@@ -1248,13 +1262,22 @@ class Pipeline:
         except Exception:
             return None
 
-    def _release_failure(self, p: dict, findings: list[str], *, verification_only: bool = False) -> None:
+    def _current_release_evidence(self, pid: int, ws: Workspace, ledger_id: int | None) -> dict | None:
+        entry = self.db.one("SELECT report FROM verification_runs WHERE id=? AND project_id=?", ledger_id, pid)
+        proof = json.loads(entry["report"]) if entry else {}
+        if (proof.get("release_eligible") and proof.get("source_sha256") == source_fingerprint(ws)
+                and proof.get("verifier") == verifier_identity()):
+            return {**proof, "ledger_id": ledger_id}
+        return None
+
+    def _release_failure(self, p: dict, findings: list[str], *, verification_only: bool = False,
+                         ledger_id: int | None = None, candidate_source: str | None = None) -> None:
         pid = p["id"]
         if verification_only:
             self._approval(pid, "release_blocked", "cto", f"Human verification required for {p['name']}",
                            "\n".join(findings) + "\n\nRelease remains blocked. Complete the missing checks on the current candidate, "
-                           "then retry verification. Do not rebuild unless an application defect is demonstrated.",
-                           {"verification_only": True, "source": self._source(p)})
+                           "then record the results using Confirm missing checks passed.",
+                           {"verification_only": True, "source": candidate_source if candidate_source is not None else self._source(p), "ledger_id": ledger_id})
             self._stage(pid, "release_blocked")
             return
         if self.runtime.learning:
@@ -1748,11 +1771,16 @@ class Pipeline:
             if not assessment or board_ws.changed_files()!='(no uncommitted changes)' or board_ws.git('rev-parse','HEAD')!=assessment['revision']:
                 raise PipelineError('Board assessment is stale; rerun it on the current product revision.')
         blocked = a["kind"] == "release_blocked"
-        if blocked and choice not in ("", "wait", "retry", "repair", "accept"):
-            raise PipelineError("Choose wait, retry verification, accept, or repair for a blocked release.")
-        if blocked and choice == "accept":
+        if blocked and choice not in ("", "wait", "retry", "repair", "accept", "verified"):
+            raise PipelineError("Choose wait, confirm passing checks, retry verification, accept without checks, or request repair.")
+        if blocked and choice in ("accept", "verified"):
             if not json.loads(a["payload"]).get("verification_only"):
                 raise PipelineError("Only checks that need a person can be accepted. Failed checks need a repair.")
+            if choice == "verified":
+                if autopilot or not payload.get("source") or payload["source"] != self._source(self.project(pid)):
+                    raise PipelineError("Manual results require the CTO and the same candidate shown in the hold.")
+                if not feedback:
+                    raise PipelineError("Record the checks you performed and their results.")
             if not feedback.strip():
                 raise PipelineError("Say why you accept it without the human checks. The reason goes on the release record.")
             ok, decision = True, "approved"
@@ -1762,7 +1790,7 @@ class Pipeline:
             old_source = json.loads(a["payload"]).get("source")
             if old_source and old_source == self._source(self.project(a["project_id"])):
                 raise PipelineError("Nothing in the product has changed since this check, so QA would stop for the same reason. "
-                                    "Do the checks yourself and accept them with a reason, or ask for a code repair.")
+                                    "If the missing checks pass, record their results using Confirm missing checks passed.")
         if ok and a["kind"] in ("release", "signoff", "task_review"):
             ws = self.workspace(self.project(pid))
             if ws.changed_files() != "(no uncommitted changes)" or ws.git("rev-parse", "HEAD") != payload.get("verified_head"):
@@ -1873,16 +1901,21 @@ class Pipeline:
                                f"The CTO rejected your changes to {CONTRACT}, which has been restored to the approved "
                                f"version. Do not edit {CONTRACT} again unless the CTO asks.\n{feedback}", reporter=who)
             self._stage(pid, "build")
-        elif kind == "release_blocked" and choice == "accept":
+        elif kind == "release_blocked" and choice in ("accept", "verified"):
             p = self.project(pid)
-            waiver = {"by": who, "reason": feedback.strip(), "source": payload.get("source") or self._source(p), "at": now()}
+            waiver = {"by": who, "reason": feedback.strip(), "source": payload.get("source") or self._source(p), "at": now(),
+                      "verified": choice == "verified", "ledger_id": payload.get("ledger_id")}
             self.db.run("UPDATE projects SET waiver=? WHERE id=?", json.dumps(waiver), pid)
-            self.db.log("project", f"{who} accepted the checks only a person can do, without doing them: {feedback.strip()}", pid, actor=who)
+            if choice == "verified":
+                self.db.log("project", f"{who} recorded passing manual checks: {feedback}", pid, actor=who)
+            else:
+                self.db.log("project", f"{who} accepted the checks only a person can do, without doing them: {feedback}", pid, actor=who)
             self._stage(pid, "build")          # goes on to the release review; QA is not repeated for this exact version
         elif kind == "release_blocked":
             action = choice or ("wait" if payload.get("verification_only") else "repair")
             if action == "wait":
-                self._release_failure(self.project(pid), [a["summary"], feedback], verification_only=True)
+                self._release_failure(self.project(pid), [a["summary"], feedback], verification_only=True,
+                                      ledger_id=payload.get("ledger_id"), candidate_source=payload.get("source") or "")
             elif action == "retry":
                 self._stage(pid, "build")  # rerun verification; do not create another implementation ticket
             else:

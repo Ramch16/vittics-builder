@@ -119,7 +119,9 @@ class Autopilot:
         if kind in ("release", "signoff", "task_review"):
             if payload.get("inconclusive"):
                 return False, "", "an audit gave no verdict"
-            return True, "", "audits, acceptance checks and executable verification all passed"
+            if payload.get("manual_waived"):
+                return True, "", "executable verification passed and the CTO waived the outstanding manual checks"
+            return True, "", "release evidence was accepted"
         return True, "", "within the approved plan"
 
     def step(self, pid: int) -> bool:

@@ -117,3 +117,21 @@ def test_failed_checks_cannot_be_accepted(co):
     aid = co.pipeline._approval(p['id'], 'release_blocked', 'cto', 'Release checks failed for Failing', 'Tests failed', {})
     with pytest.raises(PipelineError, match='Only checks that need a person'):
         co.pipeline.decide(aid, 'cto', 'approved', 'Ship it', choice='accept')
+
+
+def test_confirming_missing_checks_reuses_candidate_evidence(co, monkeypatch):
+    p, pending, calls = block_on_verification(co, monkeypatch)
+    builds = co.db.one("SELECT COUNT(*) AS n FROM runs WHERE project_id=? AND purpose='builder'", p['id'])['n']
+
+    def unexpected_host_checks(*args, **kwargs):
+        pytest.fail("The unchanged candidate already passed executable verification")
+
+    # Keep the candidate unchanged here. Standard audit reports can modify tracked inputs.
+    monkeypatch.setattr(co.pipeline, '_audit', lambda *args: [])
+    monkeypatch.setattr(co.pipeline, '_host_checks', unexpected_host_checks)
+    co.pipeline.decide(pending['id'], 'cto', 'approved', 'Passed at 200% zoom.', choice='verified')
+    assert co.pipeline.advance(p['id'])['stage'] == 'release_approval'
+    assert len(calls) == 1
+    assert co.db.one("SELECT COUNT(*) AS n FROM runs WHERE project_id=? AND purpose='builder'", p['id'])['n'] == builds
+    [release] = [a for a in co.pipeline.inbox('cto') if a['kind'] == 'release']
+    assert 'Passed at 200% zoom.' in release['summary']
