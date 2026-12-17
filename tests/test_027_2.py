@@ -185,7 +185,7 @@ def test_a_small_project_is_not_stopped_by_a_missing_second_qa(co, monkeypatch):
     assert co.pipeline._run_task(p, task, co.pipeline.workspace(p))
 
 
-def test_a_small_project_goes_on_when_only_human_checks_are_left(co, monkeypatch):
+def test_a_small_project_waits_when_only_human_checks_are_left(co, monkeypatch):
     from vittics_builder.agent import RunResult
     from test_pipeline import decide_next
     original = co.runtime.run
@@ -200,8 +200,9 @@ def test_a_small_project_goes_on_when_only_human_checks_are_left(co, monkeypatch
     co.pipeline.advance(p["id"])
     decide_next(co, "ceo")
     result = decide_next(co, "cto")
-    assert result["stage"] != "release_blocked"
-    assert not [a for a in co.pipeline.inbox("cto") if a["kind"] == "release_blocked"]
+    assert result["stage"] == "release_blocked"
+    [decision] = [a for a in co.pipeline.inbox("cto") if a["kind"] == "release_blocked"]
+    assert "Missing check: Click through in a browser" in decision["summary"]
 
 
 def test_a_small_project_status_report_is_its_facts_with_no_agent_call(co, monkeypatch):
