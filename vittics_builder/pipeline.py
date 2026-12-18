@@ -12,6 +12,7 @@ human decision; `decide()` records the decision and moves the stage on.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import re
 import subprocess
@@ -133,6 +134,7 @@ class Pipeline:
         self._cycle_limits = {}
         self.releasing: set[int] = set()        # projects in their release checks: agents' new tickets wait in backlog
         self._pause_requested: set[int] = set() # projects to pause at the next safe point
+        self._audit_gaps: dict[int, list[str]] = {}
         self._inconclusive: dict[int, list[str]] = {}   # audits that gave no verdict, shown at the release review
         self.auto_resume = None                 # set by the dashboard server: starts a project's work again
         self._auto_tries: dict[int, int] = {}
@@ -1058,6 +1060,10 @@ class Pipeline:
             if inconclusive:
                 report += ("\n\nAudits without a verdict (review their reports yourself before approving):\n"
                            + "\n".join(f"- {line}" for line in inconclusive))
+            gaps = self._audit_gaps.pop(pid, [])
+            if gaps:
+                report += "\n\nMissing audit evidence (verify before approving):\n" + "\n".join(f"- {g}" for g in gaps)
+                inconclusive.extend(gaps)  # keep automatic release disabled
             self._approval(p["id"], "release", "cto", f"Release {p['name']}", report,
                            {"verified_head": ws.git("rev-parse", "HEAD"), "inconclusive": inconclusive,
                             "ledger_id": checked.get('ledger_id'),
@@ -1115,6 +1121,7 @@ class Pipeline:
         if fix tasks were raised (build continues), else the findings still open."""
         pid, findings = p["id"], []
         self._inconclusive[pid] = []
+        self._audit_gaps[pid] = []
         if self.small(pid):
             return []                            # small projects: release QA and the checks, no audits
         for role in self.org.staffed_roles("auditor"):
@@ -1141,7 +1148,7 @@ class Pipeline:
                    "then finish by calling submit_review. Use request_changes only for findings that must be fixed "
                    "before release, and list exactly what to fix. Distinguish blockers for the approved current release "
                    "scope from future production or distribution requirements. Never waive an applicable security "
-                   "or licence requirement, but do not silently expand the approved scope." + supplied)
+                   "or licence requirement, but do not silently expand the approved scope. If only evidence is missing, use request_changes with blocker_type verification, list unverified criteria and say exactly how to verify them." + supplied)
             for attempt in (1, 2):
                 res = self.runtime.run(auditor, ask, ws, project_id=pid, meta={"ticket_id": audit_ticket})
                 ws.commit(f"{role['title']} audit ({auditor['name']})")
@@ -1156,6 +1163,10 @@ class Pipeline:
                 self._inconclusive[pid].append(f"{role['title']} ({auditor['name']}) gave no verdict in two attempts.")
                 self.db.log("warn", f"The {role['title'].lower()} audit gave no verdict; the CTO reviews it at release.",
                             pid, actor=auditor["name"])
+            elif res.review.get("blocker_type") == "verification":
+                gaps = [f"{item['criterion']}: {item['evidence']}" for item in res.review["acceptance"]
+                        if item["status"] == "unverified"]
+                self._audit_gaps[pid].append(f"{role['title']} requires verification: " + "; ".join(gaps))
             elif res.review["verdict"] != "approve":
                 findings.append((role, auditor, res.review.get("notes") or "Changes requested without notes."))
         if not findings:
@@ -1529,7 +1540,8 @@ class Pipeline:
             ask += (f"\n\nThis is ticket {ticket_key(task['id'])}, owned by {where(self.db, task['role'])}. Log your "
                     "progress on it, file tickets for anything outside it, and transfer it if another department "
                     "should own it.")
-            meta = {"task_key": task["key"], "ticket_id": task["id"]}
+            meta = {"task_key": task["key"], "ticket_id": task["id"],
+                    "skill_context": task["title"] + " " + task["description"] + (" debugging" if task["attempts"] or task["type"] == "bug" else "")}
             checkpoint = None
             try:
                 saved = json.loads(task["result"] or "{}")
@@ -1571,11 +1583,13 @@ class Pipeline:
             review_paths = (checkpoint.get('review_paths', []) if checkpoint else
                             [p for p in ws.git('diff', '--no-renames', '--name-only', '-z',
                                                review_base, 'HEAD').split('\0') if p])
-            self.db.run("UPDATE tasks SET result=? WHERE id=?", json.dumps({
+            progress = {
                 "review_checkpoint": 1, "tree": ws.git("rev-parse", "HEAD^{tree}").strip(),
                 "text": res.text, "completed": res.completed, "route_id": res.route_id,
                 "review_paths": review_paths, "review_base": review_base,
-                "assignment": {k: task[k] for k in ("title", "description", "role", "feedback")}}), task["id"])
+                "assignment": {k: task[k] for k in ("title", "description", "role", "feedback")}}
+            if not checkpoint:
+                self.db.run("UPDATE tasks SET result=? WHERE id=?", json.dumps(progress), task["id"])
             self.db.run("UPDATE tasks SET status='in_review', updated_at=? WHERE id=?", now(), task["id"])
             note(self.db, task["id"], agent["name"], "Submitted for review.\n" + (res.text or "")[:1500])
             findings, approved, scores, person_only, skipped = [], res.completed, [], [], []
@@ -1590,8 +1604,26 @@ class Pipeline:
                 note(self.db, task["id"], "Vittics Builder", "Ran the acceptance checks on this computer: "
                      + ", ".join(f"{c['id']} {'passed' if c['passed'] else 'FAILED'}" for c in report["checks"])
                      + ("" if report["checks"] else "none defined") + ".", kind="comment")
+            # A resumed review can reuse independent approvals only for the same
+            # candidate, assignment, author, and check evidence.
+            direction = self.db.one("SELECT id, author, body FROM ticket_comments WHERE task_id=? "
+                                    "AND author IN (?,?) ORDER BY id DESC LIMIT 1",
+                                    task["id"], self.s.ceo_name, self.s.cto_name)
+            latest = f"Latest direction from {direction['author']}: {direction['body']}\n" if direction else ""
+            decision = self.db.one("SELECT MAX(id) AS last FROM approvals WHERE project_id=? "
+                                   "AND status IN ('approved','rejected')", pid)
+            context = hashlib.sha256(json.dumps([direction, decision, checked, review_paths]).encode()).hexdigest()
+            progress.update(context=context, author=agent["id"], approvals={})
+            if checkpoint and checkpoint.get("context") == context and checkpoint.get("author") == agent["id"]:
+                progress["approvals"] = checkpoint.get("approvals", {})
             for check_role in self._checkers(pid, task=task, paths=review_paths):
                 checker = self.org.pick(role=check_role["id"], exclude=agent["id"])
+                review_tools = {}
+                if not checker and check_role["id"] == "qa_engineer" and agent["role"] == "qa_engineer":
+                    checker = self.org.pick(role="test_automation_engineer", exclude=agent["id"])
+                    if checker:
+                        review_tools = dict(only_tools={"read_file", "list_files", "run_command"},
+                                            extra_tools=["submit_review"])
                 if not checker:
                     if self.small(pid):          # one QA seat that wrote the ticket cannot check it: the reviewer's check stands
                         skipped.append(check_role["title"])
@@ -1602,6 +1634,11 @@ class Pipeline:
                         raise PipelineError(f"Adaptive review requires an independent {check_role['title']}. "
                                             "Review is incomplete; restore staffing before resuming.")
                     continue
+                prior = progress["approvals"].get(check_role["id"])
+                if prior and prior["checker"] == checker["id"]:
+                    scores.append(prior["score"])
+                    self.db.log("work", f"Reused {checker['name']}'s approval for [{task['key']}].", pid)
+                    continue
                 source = "qa" if check_role["kind"] == "qa" else "peer"
                 note(self.db, task["id"], agent["name"], f"Handed to {checker['name']}, "
                      f"{where(self.db, check_role['id'])}, for review.", kind="handoff")
@@ -1610,10 +1647,10 @@ class Pipeline:
                     f"As {check_role['title']}, check task [{task['key']}] \"{task['title']}\" in project "
                     f"\"{p['name']}\", done by {agent['name']}.\n\nTask:\n{task['description']}\n\n"
                     f"{agent['name']}'s summary:\n{res.text}\n\nFiles changed (git status):\n{changed}\n\n"
-                    f"{diff_text}"
+                    f"{latest}{diff_text}"
                     "Requirements are in docs/PRD.md and the design in docs/ARCHITECTURE.md. "
                     "Finish by calling submit_review." + checked + "\n\n" + REVIEW_BUDGET,
-                    ws, project_id=pid, meta={**meta, "author": agent["name"],
+                    ws, project_id=pid, **review_tools, meta={**meta, "author": agent["name"],
                                                "author_model": self.db.one('SELECT model FROM routing_decisions WHERE id=?',
                                                                            res.route_id)['model'] if res.route_id else agent['model']})
                 note(self.db, task["id"], checker["name"], self._verdict(check.review), kind="comment")
@@ -1626,12 +1663,19 @@ class Pipeline:
                     approved = False
                     findings.append(f"{checker['name']} did not complete the review.")
                 rv = check.review
-                scores.append(rv["score"])
+                if rv.get("blocker_type") != "verification":
+                    scores.append(rv["score"])
                 if self.runtime.learning:
                     self.runtime.learning.verdict(pid, task["id"], checker["id"], check.route_id, rv["verdict"], rv["score"],
                                                   unverifiable=rv.get("blocker_type") == "verification")
-                self.perf.record(agent["id"], rv["score"], source=source, reviewer=checker["name"], notes=rv["notes"],
-                                 task_id=task["id"], project_id=pid)
+                if rv.get("blocker_type") != "verification":
+                    self.perf.record(agent["id"], rv["score"], source=source, reviewer=checker["name"],
+                                     notes=rv["notes"], task_id=task["id"], project_id=pid)
+                if (check.completed and rv["verdict"] == "approve"
+                        and ws.changed_files() == "(no uncommitted changes)"
+                        and progress["tree"] == ws.git("rev-parse", "HEAD^{tree}").strip()):
+                    progress["approvals"][check_role["id"]] = {"checker": checker["id"], "score": rv["score"]}
+                    self.db.run("UPDATE tasks SET result=? WHERE id=?", json.dumps(progress), task["id"])
                 if rv["verdict"] != "approve" and rv.get("blocker_type") == "verification":
                     # Nothing for the builder to fix: only a person can supply this evidence. Rework would just spend
                     # tokens, so the ticket passes and the gap is carried to the release check, where the CTO can accept it.

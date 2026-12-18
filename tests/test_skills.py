@@ -61,3 +61,17 @@ def test_router_endpoints_are_available(co):
     assert price(co.s, "freellmapi:auto") == (0.0, 0.0)
     co.s.prices = {"omniroute:openai/gpt-5.4": {"input": 1.25, "output": 10}}
     assert price(co.s, "omniroute:openai/gpt-5.4") == (1.25, 10.0)      # paid routes can be priced
+
+
+def test_guidance_is_scoped(co):
+    prompt = co.skills.for_kind('builder', context='React Native frontend')
+    assert 'Device behavior' in prompt and 'React rendering' not in prompt
+    assert 'Fault isolation' in co.skills.for_kind('qa', context='React regression')
+    assert 'Fault isolation' not in co.skills.for_kind('planner', context='regression')
+
+
+def test_reject_skill_path(co, tmp_path):
+    source = tmp_path / 'skill.md'
+    source.write_text('---\nname: ../outside\n---\nThis should never be written outside the folder.')
+    with pytest.raises(SkillError):
+        co.skills.add(str(source))

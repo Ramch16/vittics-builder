@@ -70,3 +70,66 @@ def test_new_company_defaults_to_adaptive_review(co):
     p = co.pipeline.create_project('Default policy', 'A library', size='small')
     assert len(co.pipeline._checkers(p['id'], paths=['docs/guide.md'])) == 1
     assert len(co.pipeline._checkers(p['id'], paths=['src/app.py'])) == 2
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_retry_only_interrupted_reviewer(co, monkeypatch, changed):
+    from vittics_builder.engines import EngineUnavailable
+    p = co.pipeline.create_project('Retry', 'A library')
+    task = co.tickets.create(p['id'], 'Core', 'Build core', 'Lucky', status='todo', role='backend_engineer')
+    ws = co.pipeline.workspace(p)
+    original = co.runtime.run
+    calls = []
+
+    def run(agent, *args, **kwargs):
+        calls.append(agent['id'])
+        if len(calls) == 3:
+            raise EngineUnavailable('At capacity')
+        return original(agent, *args, **kwargs)
+
+    monkeypatch.setattr(co.runtime, 'run', run)
+    with pytest.raises(EngineUnavailable):
+        co.pipeline._run_task(p, task, ws)
+    if changed:
+        from vittics_builder.tickets import note
+        note(co.db, task['id'], co.s.cto_name, 'Check redirects', kind='comment')
+    assert co.pipeline._run_task(p, task, ws)
+    assert calls[3:] == (calls[1:3] if changed else [calls[2]])
+
+
+def test_qa_author_gets_independent_reviewer(co, monkeypatch):
+    from vittics_builder.agent import RunResult
+    p = co.pipeline.create_project('Verify', 'Library')
+    task = co.tickets.create(p['id'], 'Test', 'Test core', 'Lucky', status='todo', role='qa_engineer')
+    original = co.runtime.run
+    reviewers = []
+
+    def run(agent, instructions, ws, **kw):
+        if not kw['meta'].get('author'):
+            assert agent['role'] == 'qa_engineer'
+            ws.write_file('tests/core.py', '# test')
+            return RunResult(completed=True, text='Added tests')
+        reviewers.append(agent['role'])
+        if agent['role'] == 'test_automation_engineer':
+            assert 'write_file' not in kw['only_tools']
+        return original(agent, instructions, ws, **kw)
+
+    monkeypatch.setattr(co.runtime, 'run', run)
+    assert co.pipeline._run_task(p, task, co.pipeline.workspace(p))
+    assert 'test_automation_engineer' in reviewers
+    assert 'qa_engineer' not in reviewers
+
+
+def test_audit_evidence_gap_does_not_create_repair(co, monkeypatch):
+    from vittics_builder.agent import RunResult
+    p = co.pipeline.create_project('Audit', 'Library')
+
+    def run(agent, instructions, ws, **kw):
+        ws.write_file(f"docs/audits/{agent['role']}.md", 'Need device access')
+        return RunResult(completed=True, review=dict(score=70, verdict='request_changes',
+            notes='Need device access', blocker_type='verification',
+            acceptance=[dict(criterion='Device test', status='unverified', evidence='Need device access')]))
+
+    monkeypatch.setattr(co.runtime, 'run', run)
+    assert co.pipeline._audit(p, co.pipeline.workspace(p)) == []
+    assert 'Need device access' in co.pipeline._audit_gaps[p['id']][0]
