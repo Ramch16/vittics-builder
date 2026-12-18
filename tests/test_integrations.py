@@ -184,6 +184,7 @@ def test_dashboard_company_knowledge_in_real_browser(co, tmp_path):
                 expect(page.locator('#brain-routing')).to_contain_text('Not evaluated')
                 page.screenshot(path=str(tmp_path / 'company-knowledge.png'),full_page=True)
                 page.goto(url + f"/#/project/{p['id']}")
+                page.get_by_text('More actions', exact=True).click()
                 page.get_by_role('button',name='Work 5 cycles',exact=True).click()
                 page.wait_for_function("document.querySelector('#project-view .page-head').textContent.includes('Release with CTO')",timeout=15000)
                 assert co.pipeline.project(p['id'])['stage']=='release_approval'

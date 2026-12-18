@@ -232,68 +232,377 @@
     .content { padding: 1.1rem 1rem 3rem; }
     .page-head h1 { font-size: 1.3rem; }
   }
+  /* Workspace palette and surfaces */
+  :root {
+    color-scheme: light;
+    --paper:#f6f7fb; --panel:#fff; --ink:#181c32; --soft:#606980; --line:#e1e5ef;
+    --cobalt:#5343d6; --good:#117755; --warn:#935600; --bad:#b83446; --wash:#eeedff;
+    --radius:16px; --shadow:0 2px 4px #18245304,0 4px 18px #18245303;
+    --hero-a:#eeedff; --hero-b:#dfe8ff; --focus:#6655ed; --rail:#15182b;
+  }
+  :root[data-theme="dark"] {
+    color-scheme:dark;
+    --paper:#101220; --panel:#191d30; --ink:#f1f2ff; --soft:#abb4cd; --line:#303650;
+    --cobalt:#b6aeff; --good:#6bddb2; --warn:#ffce81; --bad:#ff929f; --wash:#302d54;
+    --hero-a:#242342; --hero-b:#27335b; --rail:#111425; --focus:#ada2ff;
+  }
+  [hidden] {display:none!important}
+  body {font:14px/1.55 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;letter-spacing:-.008em}
+  h1,h2,h3,b,strong {font-weight:600}
+  h1,h2 {letter-spacing:-.028em}
+  p {overflow-wrap:anywhere}
+  a {color:var(--cobalt)}
+  button,select,input,textarea {border-radius:9px}
+  button {font-weight:500; padding:.49rem .88rem; transition:background-color .16s,border-color .16s,box-shadow .16s}
+  button:not(.quiet,.nav,.list-row,.primary):hover {border-color:color-mix(in srgb,var(--cobalt) 40%,var(--line));background-color:var(--wash)}
+  button.primary {background:linear-gradient(170deg,#6c5cf4,#5140d8);border-color:#5945db;color:white;box-shadow:0 2px 4px #39269320,inset 0 1px #ffffff27}
+  button.primary:hover {filter:brightness(1.08);box-shadow:0 4px 12px #563fd533}
+  button.quiet:hover {text-decoration:underline;text-underline-offset:3px}
+  :is(button,input,textarea,select,a):focus-visible {outline:3px solid var(--focus);outline-offset:3px}
+  button:disabled {cursor:not-allowed;opacity:.65}
+  .ico {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+  .shell {grid-template-columns:238px minmax(0,1fr)}
+  .content {padding:0 clamp(24px,3.1vw,54px) 48px;max-width:1510px;margin:auto;min-width:0;align-self:start;margin-block:0}
+  .side {padding:24px 15px 17px;background:var(--rail);color:#f5f5ff;border-color:#ffffff12;height:100dvh;overflow-y:auto;gap:3px;scrollbar-width:thin;scrollbar-color:#36394c transparent}
+  .side>* {flex-shrink:0}
+  .brand {display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.04em;padding:0 7px 22px;line-height:1.2}
+  .brand strong {font-weight:720}
+  .brand strong span {color:#b9b8cf;font-weight:500}
+  .vmark {width:31px;height:31px;flex:none}
+  .company-box {display:flex;align-items:center;gap:10px;padding:9px 10px;background:#ffffff08;border:1px solid #ffffff1a;border-radius:10px;font-size:13px;line-height:1.3}
+  .company-box b {overflow-wrap:anywhere;font-weight:520}
+  .company-box .logo {width:26px;height:26px;font-size:13px;border-radius:7px;background:linear-gradient(140deg,#9e93ff,#5948d5)}
+  .section-label {color:#969ebc;font-size:10px;letter-spacing:.13em;text-transform:uppercase;font-weight:650;margin:22px 12px 6px}
+  .side .nav {padding:10px 12px;gap:12px;font-size:14px;font-weight:470;color:#c2c8de;line-height:20px;border-radius:9px}
+  .side .nav:hover {color:white;background:#ffffff0d}
+  .side .nav.on {color:#fff;background:linear-gradient(105deg,#6655ea,#5542cb);box-shadow:inset 0 1px #ffffff20,0 3px 12px #0e0c3129}
+  .nav svg {width:18px;height:18px;display:block;opacity:.96}
+  .side .badge {margin-left:auto;color:#ffdeb1;background:#624532;font-size:11px;min-width:21px;line-height:20px}
+  .side .badge.soft,.side .on .badge {color:#e2ddff;background:#ffffff1c}
+  .side .me {display:grid;grid-template-columns:auto 1fr auto;gap:1px 9px;align-items:center;border-color:#ffffff18;padding:16px 6px 0;margin-top:auto}
+  .side .me .who {display:block;font-size:13px;overflow-wrap:anywhere;grid-column:2/-1}
+  .initial {background:#ddd9ff;color:#4633b7;width:33px;height:33px;display:grid;place-items:center;border-radius:50%;font-weight:650;grid-row:1/3}
+  .side .me button {font-size:12px;justify-self:start;color:#c3c5e6;padding:0}
+  #signout {grid-column:3;grid-row:2}
+  #build-label {font-size:10.5px;color:#989ebb;grid-column:1/-1;grid-row:3;margin-top:12px;overflow-wrap:anywhere}
+  .side:has(.me) .nav:last-of-type {margin-bottom:24px}
+  .bar-top,.crumb,.bar-top button,.actions button,.composer-tools,.composer-tools label,.composer-tools button,.finder-input {display:flex;align-items:center}
+  .bar-top {gap:10px;padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:29px}
+  .crumb {gap:12px;color:var(--soft);font-size:13px}
+  .crumb span {color:var(--soft);opacity:.5}
+  .crumb b {color:var(--ink)}
+  .bar-top button {color:var(--soft);height:37px;justify-content:center;background:var(--panel);padding:0;width:37px}
+  #alerts {position:relative}
+  #alert-dot {position:absolute;background:#eb685c;border:2px solid var(--panel);border-radius:50%;width:10px;height:10px;top:5px;right:6px}
+  #jump {gap:9px;padding:0 10px;font-size:13px;width:244px;margin-left:auto}
+  kbd {margin-left:auto;line-height:1.6;font-family:inherit;font-size:11px;border:1px solid var(--line);background:var(--paper);color:var(--soft);padding:0 5px;border-radius:5px}
+  #menu,#close-nav {display:none}
+  #finder {padding:0;max-width:540px;margin:14vh auto}
+  .finder-input {gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .finder-input input {border:0;padding:6px;font-size:16px;outline:none}
+  .finder-input button {font-size:12px;padding:3px 8px}
+  #find-results {max-height:50dvh;overflow:auto;padding:8px}
+  #find-results .list-row {padding:11px;border-radius:8px;border:0}
+  .chosen {background:var(--wash)}
+  .page-head {align-items:center;margin-bottom:23px}
+  .page-head h1 {font-size:clamp(26px,2.25vw,35px);font-weight:665;line-height:1.2;letter-spacing:-.04em;overflow-wrap:anywhere}
+  .page-head p {font-size:14px;margin-top:6px}
+  .page-head>div:first-child {min-width:0}
+  .actions {gap:9px}
+  .actions button {gap:7px;justify-content:center}
+  .actions .ico {width:16px}
+  .card,.pcard {padding:20px 22px}
+  .card-head h2 {font-size:17px;letter-spacing:-.025em}
+  .card-head button {font-size:13px}
+  .card-head {gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .cols {gap:20px;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+  .cols .card {margin-bottom:20px}
+  .card,.tile,.pcard,.room {min-width:0}
+  .view {min-width:0}
+  #build-form {position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(110deg,var(--hero-a),var(--hero-b));padding:26px 30px 22px;border:1px solid color-mix(in srgb,var(--cobalt) 14%,var(--paper));margin-bottom:20px;border-radius:20px}
+  .build-art {position:absolute;right:-1%;top:0;width:40%;height:100%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 18%);pointer-events:none}
+  .brief-area {width:63%}
+  .prompt-title {display:block;font-weight:620;letter-spacing:-.032em;font-size:22px;margin-bottom:13px}
+  .composer {background:var(--panel);border-radius:14px;box-shadow:0 4px 14px #3e389212,0 1px 2px #3720780c;border:1px solid color-mix(in srgb,var(--cobalt) 16%,var(--panel));padding:14px}
+  .composer:focus-within {border-color:var(--focus);box-shadow:0 0 0 3px #7667ee24}
+  #build-brief {border:0;outline:0;box-shadow:none;padding:1px 3px;font-size:15px;min-height:64px;display:block;resize:vertical}
+  #build-brief::placeholder,input::placeholder {color:var(--soft);opacity:.95}
+  .composer-tools {gap:8px;flex-wrap:wrap;margin-top:5px}
+  .composer-tools label {position:relative;max-width:100%;color:var(--soft)}
+  .composer-tools .ico {width:16px;height:16px}
+  .composer-tools label .ico {position:absolute;left:10px;pointer-events:none;color:var(--soft)}
+  .composer-tools select {appearance:none;field-sizing:content;max-width:100%;cursor:pointer;background:var(--paper);font-size:13px;font-weight:500;padding:7px 27px 7px 33px;height:35px;color:var(--ink)}
+  .composer-tools label:after {position:absolute;content:"";right:12px;top:13px;width:5px;height:5px;border-right:1.6px solid;border-bottom:1.6px solid;transform:rotate(45deg);pointer-events:none}
+  .composer-tools button {margin-left:auto;gap:10px;height:37px;padding:0 16px}
+  .brief-help {margin:10px 2px 0;font-size:12px;color:var(--soft)}
+  .tiles {gap:16px;margin-bottom:22px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .tile {display:flex;align-items:center;gap:14px;padding:18px 19px}
+  .tile .n {font-size:25px;font-weight:650;letter-spacing:-.035em;margin-top:3px;overflow-wrap:anywhere}
+  .tile .l {font-size:13px;font-weight:500}
+  .tile-icon,.project-mark,.event-icon {display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:var(--tint);color:var(--tone)}
+  .tile-icon .ico {width:21px;height:21px}
+  .tile:first-child,.tint-0 {--tone:#6650de;--tint:#efecff}
+  .tile:nth-child(2),.tint-1 {--tone:#316ed5;--tint:#e6f0ff}
+  .tile:nth-child(3),.tint-4 {--tone:#aa5d07;--tint:#fff2da}
+  .tile:nth-child(4),.tint-2 {--tone:#0e8464;--tint:#dcf7ed}
+  .tint-3 {--tone:#bb4d87;--tint:#fce6f2}
+  [data-theme=dark] :is(.project-mark,.tile-icon) {background:color-mix(in srgb,var(--tone) 18%,var(--panel));color:color-mix(in srgb,var(--tone) 42%,white)}
+  .project-mark {width:38px;height:38px;border-radius:10px}
+  .project-heading {margin-bottom:15px}
+  .project-heading .ptitle {min-width:85px;overflow-wrap:anywhere}
+  .pcard {display:flex;flex-direction:column;gap:4px}
+  .pcard>.row,.pcard>.progress {width:100%}
+  .pcard .progress {margin-top:13px}
+  .list-row {padding:14px 0;gap:14px}
+  .list-row .muted {font-size:12px}
+  .list-row .grow>.row {gap:10px}
+  .list-row .grow b {font-size:14px}
+  .progress.slim {margin:8px 0 5px;height:4px}
+  .progress i {background:linear-gradient(90deg,#7766f7,#604ce1)}
+  .list-row:has(.chip.done) .progress i {background:#28ad85}
+  .chip {border:0;background:color-mix(in srgb,currentColor 9%,var(--panel));font-weight:550;font-size:11.5px;padding:3px 9px;line-height:1.4}
+  .list-row .chip {flex-shrink:0;max-width:55%;text-align:center}
+  .list-row:has(.chip.cancelled) .progress i {background:var(--soft)}
+  #decision-panel {border-left:3px solid #f6b34c}
+  #home-decisions .list-row {padding:6px 0}
+  #home-decisions .list-row>.muted {max-width:38%;overflow-wrap:anywhere}
+  #home-activity .ev {gap:12px;padding:13px 0;align-items:flex-start}
+  .event-icon {width:32px;height:32px;border-radius:50%;font-size:13px;font-weight:600;background:hsl(var(--h) 68% 93%);color:hsl(var(--h) 55% 31%)}
+  #home-activity .t {font-size:12px;width:auto}
+  .event-body {display:block;color:var(--soft);margin-top:2px;font-size:13px;overflow-wrap:anywhere;max-height:6em;overflow:auto}
+  .empty {font-size:14px}
+  dialog {border-radius:18px;box-shadow:0 20px 90px #090a2540;padding:24px;max-height:90dvh}
+  dialog::backdrop {background:#0e112964;backdrop-filter:blur(4px)}
+  dialog h2 {font-size:21px}
+  .field span {font-weight:550}
+  #signin {margin:12vh auto;padding:34px;max-width:min(430px,92vw);box-shadow:0 15px 70px #34337713}
+  #signin .brand {padding:0 0 28px;font-weight:650}
+  #signin h1 {font-size:25px}
+  #signin input {margin-top:6px}
+  #signin button {width:100%;min-height:43px}
+  #signin-error {color:var(--bad)}
+  body:has(#app[hidden]) {min-height:100vh;background:radial-gradient(ellipse at 25% 0%,var(--hero-b),transparent 65%),var(--paper)}
+  .pgrid,.costgrid {grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr))}
+  .pgrid {grid-template-columns:repeat(auto-fill,minmax(min(100%,305px),1fr))}
+  .board {padding-bottom:14px}
+  .desk {border-radius:12px}
+  th,td {padding:10px 10px 10px 0}
+  .stepper {padding-top:8px}
+  .approval-switch {border-radius:20px}
+  @media(max-width:1180px) {
+    .tile {gap:10px;padding:15px 13px}
+    .tile-icon {width:34px;height:34px}
+    .tiles {gap:10px}
+    .tile .l {font-size:12px}
+    .tile .n {font-size:21px}
+    .brief-area {width:72%}
+    .build-art {width:32%}
+    .cols {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+    .card {padding:16px}
+  }
+  @media(max-width:1010px) {
+    .tiles {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .cols {grid-template-columns:minmax(0,1fr)}
+    .brief-area {width:78%}
+    .build-art {width:27%}
+  }
+  @media(max-width:900px) {
+    .shell {display:block}
+    .side {display:none;position:fixed;width:min(300px,86vw);inset:0 auto 0 0;flex-direction:column;align-items:stretch;z-index:15}
+    .nav-open {overflow:hidden}
+    .nav-open .side {display:flex}
+    #shade {position:fixed;inset:0;background:#090b2259;backdrop-filter:blur(3px);z-index:14;border:0;border-radius:0;width:100%}
+    #menu,#close-nav {display:flex}
+    #close-nav {align-items:center;justify-content:center;margin-left:auto;background:none;border:0;color:#fff;font-size:21px;padding:0 5px}
+    .side .nav {width:100%}
+    .content {padding:0 22px 32px}
+    .bar-top {margin-bottom:23px}
+    .brand div {display:block}
+    .brief-area {width:72%}
+    .build-art {width:32%}
+    #build-form {padding:21px}
+    .cols {grid-template-columns:minmax(0,1fr)}
+    .side .me {margin-top:auto;display:grid}
+    .page-head p {font-size:13px}
+  }
+  @media(max-width:720px) {
+    .crumb {font-size:14px;gap:7px}
+    #jump {width:37px;padding:0}
+    #jump span,kbd {display:none}
+    .brief-area {width:100%}
+    .build-art {width:104px;top:-4px;height:77px;right:-2px}
+    .prompt-title {font-size:19px;line-height:1.25;min-height:47px;display:flex;align-items:center;padding-right:72px}
+    #build-form {padding:15px}
+    .bar-top {gap:6px;padding:12px 0;margin-bottom:19px}
+    .content {padding-inline:15px}
+    .page-head {gap:14px;margin-bottom:17px}
+    .page-head h1 {font-size:24px}
+    .composer {padding:10px}
+    .composer-tools {gap:6px}
+    .composer-tools label {flex:auto}
+    .composer-tools select {width:100%;min-width:0;font-size:12px;padding-left:27px;padding-right:21px}
+    .composer-tools label:after {right:10px}
+    .composer-tools label .ico {left:7px;width:14px}
+    .composer-tools button {width:100%;justify-content:center;height:42px;margin-top:4px}
+    #build-brief {font-size:16px}
+    .tile {gap:9px;padding:13px}
+    .tiles {gap:10px;margin-bottom:16px}
+    .tile .l {font-size:11.5px}
+    .tile .n {font-size:19px}
+    .card {padding:16px}
+    .ev {flex-wrap:wrap}
+    .row>*,.actions>* {max-width:100%}
+    .board,.stepper {scroll-snap-type:x proximity}
+    .step,.lane {scroll-snap-align:start}
+    dialog {padding:17px}
+    .grid2 {grid-template-columns:minmax(0,1fr)}
+  }
+  @media(max-width:460px) {
+    .crumb {font-size:0;gap:0}
+    .crumb span {display:none}
+    .crumb b {font-size:15px}
+    .page-head .actions {width:100%}
+    .page-head .actions button {flex:auto}
+    .tile-icon {width:30px;height:30px}
+    .tile {padding:10px}
+    .project-mark {width:31px;height:31px}
+    .list-row {gap:9px}
+    .tile .l {line-height:1.3}
+    .tile>span:last-child {min-width:0}
+    .card-head h2 {font-size:16px}
+  }
+  @media(prefers-reduced-motion:reduce) { * {transition:none!important;animation:none!important} }
+
+
+  .usage-row {padding:16px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .usage-row:last-child {border:0;padding-bottom:0}
+  .usage-bar {margin:9px 0;height:6px;border-radius:6px;background:var(--wash);overflow:hidden}
+  .usage-bar div {height:100%;background:#7761fa;border-radius:inherit}
+  .usage-row summary,.project-tools summary {cursor:pointer;font-weight:600;font-size:13px}
+  .project-tools {position:relative}
+  .project-tools summary {padding:9px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+  .project-tools>div {position:absolute;right:0;top:calc(100% + 6px);padding:6px;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 36px #14163926;border-radius:14px;z-index:5;width:200px}
+  .project-tools button {width:100%;border:none;justify-content:flex-start;box-shadow:none}
+  .project-tools [data-remove] {color:var(--bad)}
+  #project-view .chip {vertical-align:middle}
+  #project-view .approval-switch {display:flex;gap:8px;align-items:center;background:transparent;color:inherit;border:none;box-shadow:none;font-size:12px}
+  .approval-switch:before {content:"";width:36px;height:21px;border-radius:20px;background:radial-gradient(circle at 11px center,white 7px,transparent 8px) #777e94}
+  .approval-switch[aria-checked=true]:before {background:radial-gradient(circle at 25px center,white 7px,transparent 8px) #098567}
+  @media(max-width:700px){
+    .board .col {min-height:0}
+    .board {grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+    .project-tools {margin-left:auto}
+    .stepper:has(.now) .step:not(.now) {display:none}
+  }
 </style>
 </head>
 <body>
 <div id="signin" class="card" hidden>
-  <h1>Sign in to your company</h1>
-  <p class="muted">Paste the CEO or CTO token printed when the server started.</p>
-  <input id="token" type="password" placeholder="Token" autocomplete="off">
-  <p id="signin-error" class="muted"></p>
+  <div class="brand"><svg class="vmark" viewBox="0 0 36 36" aria-hidden="true"><path d="M2 23 18 31 34 23V27L18 35 2 27Z" fill="#7766fd"/><path d="M2 15 18 23 34 15V19L18 27 2 19Z" fill="#a499ff"/><path d="M2 10 18 2 34 10 18 18Z" fill="#d5d1ff"/></svg> Vittics Builder</div>
+  <h1>Welcome back</h1>
+  <p class="muted">Use the CEO or CTO token from your server to open your workspace.</p>
+  <label for="token">Access token</label>
+  <input id="token" type="password" placeholder="Enter your token" autocomplete="off">
+  <p id="signin-error" class="muted" role="alert"></p>
   <button class="primary" id="signin-btn">Sign in</button>
 </div>
-
 <div id="app" hidden>
   <div class="shell">
-    <nav class="side" aria-label="Main">
-      <div class="brand"><span class="logo" id="logo" aria-hidden="true">V</span><div><b id="company"></b><span id="build-label" title="The version and the commit this app was built from">Vittics Builder</span></div></div>
+    <nav class="side" id="sidebar" aria-label="Main">
+      <div class="brand"><svg class="vmark" viewBox="0 0 36 36" aria-hidden="true"><path d="M2 23 18 31 34 23V27L18 35 2 27Z" fill="#7766fd"/><path d="M2 15 18 23 34 15V19L18 27 2 19Z" fill="#a499ff"/><path d="M2 10 18 2 34 10 18 18Z" fill="#d5d1ff"/></svg><strong>Vittics <span>Builder</span></strong><button id="close-nav" aria-label="Close navigation">×</button></div>
+      <div class="company-box"><span class="logo" id="logo" aria-hidden="true"></span><b id="company"></b></div>
+      <div class="section-label">Workspace</div>
       <button class="nav" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
       <button class="nav" data-go="office"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>Office<span class="badge soft" id="b-office" hidden></span></button>
       <button class="nav" data-go="decisions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Decisions<span class="badge" id="b-decisions" hidden></span></button>
       <button class="nav" data-go="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projects</button>
       <button class="nav" data-go="tickets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Tickets</button>
+      <div class="section-label">Company</div>
       <button class="nav" data-go="team"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>Team</button>
       <button class="nav" data-go="operations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Operations</button>
       <button class="nav" data-go="brain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg>Company knowledge</button>
+      <div class="section-label">System</div>
       <button class="nav" data-go="machine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>Machine</button>
       <button class="nav" data-go="costs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.3-5 3.5 2.2 3 5 3.5 5 1.5 5 3.5-2.2 3.5-5 3.5-5-1.1-5-3"/></svg>Costs</button>
       <button class="nav" data-go="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity</button>
-      <div class="me"><span class="who" id="whoami"></span><button class="quiet" id="switch-role" hidden></button><button class="quiet" id="signout">Sign out</button></div>
+      <div class="me"><div id="build-label"></div><span class="initial" id="profile" aria-hidden="true"></span><span class="who" id="whoami"></span><button class="quiet" id="switch-role" hidden></button><button class="quiet" id="signout">Sign out</button></div>
     </nav>
 
-    <div class="content" role="main">
+    <button id="shade" aria-label="Dismiss navigation" hidden></button>
+    <div class="content" role="main" id="workspace">
+      <div class="bar-top">
+        <button id="menu" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+        <div class="crumb">Workspace <span>/</span> <b id="where"></b></div>
+        <button id="jump" aria-label="Search projects and pages" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6"/></svg><span>Search workspace</span><kbd id="shortcut">⌘ K</kbd></button>
+        <button id="theme" aria-label="Toggle color theme"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+        <button id="alerts" data-go="decisions" aria-label="Open decision inbox"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3ZM10 21h4"/></svg><i hidden id="alert-dot"></i></button>
+      </div>
+      <dialog id="finder" aria-label="Search workspace"><div class="finder-input"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6"/></svg><input id="find-text" type="search" autocomplete="off" placeholder="Search projects and pages" aria-label="Search projects and pages"><button id="find-close" aria-label="Close search">Esc</button></div><div id="find-results"></div></dialog>
       <div id="ai-banner"></div>
       <section class="view" data-view="home">
         <div class="page-head"><div><h1 id="greet"></h1><p id="greet-sub"></p></div>
-          <div class="actions"><button data-new-task>New task</button><button class="primary" data-new-idea>New idea</button></div></div>
+          <div class="actions"><button data-new-task><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6"/></svg>New task</button><button class="primary" data-new-idea><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>New idea</button></div></div>
         <form class="card" id="build-form">
-          <h2 style="margin:0 0 .5rem">What do you want to build?</h2>
-          <textarea id="build-brief" rows="2" placeholder="e.g. A customer support app with login, a database and Stripe payments"></textarea>
-          <div class="row" style="margin-top:.5rem;gap:.6rem;flex-wrap:wrap;align-items:center">
-            <label class="row" style="gap:.4rem;align-items:center">Size
-              <select id="build-size" style="width:auto">
-                <option value="auto" selected>Auto: small for a simple local tool, standard otherwise</option>
-                <option value="small">Small: short spec, one reviewer, no audits</option>
-                <option value="standard">Standard: the full process</option>
-              </select></label>
-            <label class="row" style="gap:.4rem;align-items:center">How hands-on?
-              <select id="build-level" style="width:auto">
-                <option value="key" selected>Key decisions: the idea, the plan and the final sign-off</option>
-                <option value="final">Final sign-off only</option>
-                <option value="off">Step by step: approve every stage</option>
-              </select></label>
-            <button class="primary" type="submit">Build it</button>
+          <svg class="build-art" viewBox="0 0 430 270" fill="none" aria-hidden="true">
+ <defs>
+  <pattern id="iso" width="80" height="40" patternUnits="userSpaceOnUse"><path d="M0 20 40 0 80 20 40 40Z" stroke="#7673da" opacity=".19" stroke-width=".85"/></pattern>
+  <linearGradient id="edge"><stop stop-color="#5042d9"/><stop offset=".46" stop-color="#7361ff"/><stop offset=".52" stop-color="#4635c7"/><stop offset="1" stop-color="#3221af"/></linearGradient>
+  <linearGradient id="plate" x2=".9" y2="1"><stop stop-color="#d2ccff"/><stop offset=".5" stop-color="#8674ff"/><stop offset="1" stop-color="#5942eb"/></linearGradient>
+  <linearGradient id="glass" x2="1" y2=".7"><stop stop-color="#fff"/><stop offset=".49" stop-color="#f1f2ff"/><stop offset="1" stop-color="#b6baff"/></linearGradient>
+  <linearGradient id="ice"><stop stop-color="#d4dcff"/><stop offset=".48" stop-color="#adaeff"/><stop offset=".6" stop-color="#8f8af6"/><stop offset="1" stop-color="#b2bfff"/></linearGradient>
+  <filter id="glow" x="-50%" y="-80%" width="200%" height="280%"><feGaussianBlur stdDeviation="12"/></filter>
+  <path id="plate-top" d="M-104 -6 -12 -52Q0 -58 12 -52L104 -6Q116 0 104 6L12 52Q0 58 -12 52L-104 6Q-116 0 -104 -6Z"/>
+  <path id="plate-wall" d="M-110 0V15Q-110 18 -104 21L-12 67Q0 73 12 67L104 21Q110 18 110 15V0L0 54Z"/>
+  <g id="port"><circle r="7" fill="#fff" stroke="#a79aff"/><circle r="3.5" fill="#7761ff"/></g>
+  <g id="prism"><use href="#plate-wall" fill="url(#ice)"/><use href="#plate-top" fill="url(#glass)" stroke="white" stroke-width="2"/></g>
+ </defs>
+ <path fill="url(#iso)" d="M0 0H430V270H0Z"/>
+ <g stroke="#9483ff" stroke-width="1.6" stroke-linejoin="round">
+  <path d="M222 177 99 238 30 204 0 219M236 165 385 240 430 218M175 140 79 92 79 66 23 38M272 119 368 71 368 51 429 20"/>
+  <path d="M237 176 237 213 123 270M152 129 49 181 0 156M295 128 373 167 430 138" stroke-dasharray="4 4"/>
+ </g>
+ <use href="#port" x="79" y="66"/><use href="#port" x="99" y="238"/><use href="#port" x="368" y="71"/><use href="#port" x="385" y="240"/>
+ <g transform="translate(221 171)">
+  <use href="#plate-top" y="26" fill="#4433d6" opacity=".45" filter="url(#glow)"/>
+  <use href="#prism"/><use href="#plate-top" y="-6" fill="#5740ed" opacity=".4" filter="url(#glow)"/>
+  <g transform="translate(0 -44)">
+   <use href="#plate-wall" fill="url(#edge)"/><use href="#plate-top" fill="url(#plate)" stroke="#d6ceff" stroke-width="1.8"/>
+   <path d="M-87 19 -67 29 M-61 32 -56 34" stroke="#b4fbff" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <use href="#plate-top" y="-51" fill="#3322c9" opacity=".48" filter="url(#glow)"/>
+  <use href="#prism" y="-88"/>
+  <g transform="translate(0 -88) skewY(0) scale(1 .72)" stroke="url(#edge)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"><path d="M-25 -16 -46 0 -25 16M25 -16 46 0 25 16M10 -29 -10 29"/></g>
+ </g>
+ <g transform="translate(84 155) scale(.19)"><use href="#plate-wall" fill="url(#edge)" transform="scale(1 2)"/><use href="#plate-top" fill="url(#plate)" stroke="#fff" stroke-width="6"/></g>
+ <g transform="translate(367 118) scale(.24)"><use href="#plate-wall" fill="url(#edge)" transform="scale(1 2)"/><use href="#plate-top" fill="url(#plate)" stroke="#fff" stroke-width="6"/></g>
+ <path d="M101 39v18m-9-9h18m223 139v22m-11-11h22" stroke="white" stroke-width="3" stroke-linecap="round"/>
+</svg>
+
+          <div class="brief-area">
+            <label class="prompt-title" for="build-brief">What do you want to build?</label>
+            <div class="composer">
+              <textarea id="build-brief" rows="2" placeholder="Describe your app, feature, or idea…"></textarea>
+              <div class="composer-tools">
+                <label title="Project size"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg><select aria-label="Project size" id="build-size">
+                  <option value="auto" selected>Auto size</option><option value="small">Small</option><option value="standard">Standard</option>
+                </select></label>
+                <label title="When should your team ask for approval?"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 10l3 3 5-6M9 17h6"/></svg><select aria-label="Approval mode" id="build-level">
+                  <option value="key" selected>Key decisions</option><option value="final">Final sign-off only</option><option value="off">Step by step</option>
+                </select></label>
+                <button class="primary" type="submit">Build it <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+            <div class="brief-help" id="brief-help" aria-live="polite"></div>
           </div>
-          <p class="muted" style="margin:.4rem 0 0">The team assesses the idea, plans it, builds and reviews it, checks it and, after your sign-off, runs it on this computer. Failures, budget and anything unusual always come to you.</p>
         </form>
         <div class="tiles" id="tiles"></div>
         <div id="home-welcome"></div>
         <div class="cols">
           <div>
-            <div class="card"><div class="card-head"><h2>Needs your decision</h2><button class="quiet" data-go="decisions">See all</button></div><div id="home-decisions"></div></div>
-            <div class="card"><div class="card-head"><h2>Projects</h2><button class="quiet" data-go="projects">See all</button></div><div id="home-projects"></div></div>
+            <div class="card" id="decision-panel"><div class="card-head"><h2>Needs your decision</h2><button class="quiet" data-go="decisions">View all</button></div><div id="home-decisions"></div></div>
+            <div class="card"><div class="card-head"><h2>Recent projects</h2><button class="quiet" data-go="projects">View all</button></div><div id="home-projects"></div></div>
           </div>
-          <div class="card"><div class="card-head"><h2>Recent activity</h2><button class="quiet" data-go="activity">See all</button></div><div id="home-activity"></div></div>
+          <div class="card"><div class="card-head"><h2>Recent activity</h2><button class="quiet" data-go="activity">View all</button></div><div id="home-activity"></div></div>
         </div>
       </section>
 
@@ -306,14 +615,14 @@
       </section>
 
       <section class="view" data-view="decisions" hidden>
-        <div class="page-head"><div><h1>Decisions</h1><p>Approvals that only Niki or Lucky can make. The team keeps working until one is needed.</p></div>
+        <div class="page-head"><div><h1>Decisions</h1><p>Approvals that only the CEO or CTO can make. The team keeps working until one is needed.</p></div>
           <div class="seg" role="group" aria-label="Show"><button data-dfilter="mine" class="on">Mine</button><button data-dfilter="all">Everyone's</button></div></div>
         <div id="inbox"></div>
       </section>
 
       <section class="view" data-view="projects" hidden>
         <div class="page-head"><div><h1>Projects</h1><p>Products from idea to release, and quick tasks on new or existing code.</p></div>
-          <div class="actions"><button data-new-task>New task</button><button class="primary" data-new-idea>New idea</button></div></div>
+          <div class="actions"><button data-new-task><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6"/></svg>New task</button><button class="primary" data-new-idea><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>New idea</button></div></div>
         <div class="pgrid" id="projects"></div>
       </section>
 
@@ -398,7 +707,7 @@
       </section>
 
       <section class="view" data-view="costs" hidden>
-        <div class="page-head"><div><h1>Costs</h1><p>What the AI work has cost, estimated from Anthropic list prices.</p></div></div>
+        <div class="page-head"><div><h1>Costs</h1><p>Compare token usage and estimated spending across projects.</p></div></div>
         <div id="costs"></div>
       </section>
 
@@ -434,7 +743,7 @@
   <label class="field"><span>Name</span><input id="p-name" placeholder="e.g. Leave Tracker"></label>
   <label class="field"><span>Description</span><textarea id="p-brief" rows="5" placeholder="The problem, who it is for, and what it should do."></textarea></label>
   <label class="muted row" style="flex-wrap:nowrap;align-items:flex-start;margin:.4rem 0"><input type="checkbox" id="p-idea" checked style="width:auto;margin-top:.25rem">
-    <span>Assess it first: Ram checks feasibility, internal use versus selling, and revenue with Engineering, Marketing and Legal. Lucky signs off, then Niki decides.</span></label>
+    <span>Assess it first: the product team checks feasibility, internal use versus selling, and revenue with Engineering, Marketing and Legal. Lucky signs off, then Niki decides.</span></label>
   <label class="field"><span>Budget in US dollars (blank: the company default)</span><input id="p-budget" type="number" min="0" step="1" placeholder="default"></label>
   <label class="field"><span>Size</span><select id="p-size"><option value="auto" selected>Auto: small for a simple local tool, standard otherwise</option><option value="small">Small: short spec, one reviewer, no audits</option><option value="standard">Standard: the full process</option></select></label>
   <div class="row" style="margin-top:.6rem"><button class="primary" id="p-start">Submit idea</button><button data-close="idea-dlg">Cancel</button></div>
@@ -442,7 +751,7 @@
 
 <dialog id="task-dlg">
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">New task</h2><button class="quiet" data-close="task-dlg">Close</button></div>
-  <p class="muted" style="margin:.3rem 0">A bug fix, a refactor or a small feature. It skips the idea, plan, requirements and design stages: an engineer does it, it is reviewed, your checks run, then Lucky reviews the changes.</p>
+  <p class="muted" style="margin:.3rem 0">A bug fix, a refactor or a small feature. It skips the idea, plan, requirements and design stages: an engineer does it, it is reviewed, your checks run, then the CTO reviews the changes.</p>
   <label class="field"><span>Title</span><input id="k-title" placeholder="e.g. Fix the crash on empty names"></label>
   <label class="field"><span>Description</span><textarea id="k-desc" rows="4" placeholder="What is wrong or needed, and how to tell it is done."></textarea></label>
   <div class="grid2">
@@ -571,6 +880,9 @@ async function api(path, body, method) {
 }
 
 function signOut(message) {
+  if ($("finder").open) $("finder").close();
+  closeNavigation();
+  state = null;
   token = ""; sessionStorage.removeItem("vittics-token");
   $("app").hidden = true; $("signin").hidden = false; $("signin-error").textContent = message || "";
 }
@@ -824,7 +1136,14 @@ function route() {
   viewId = id ? Number(id) : null;
   if (view === "project" && !viewId) view = "projects";
   document.querySelectorAll(".view").forEach(s => s.hidden = s.dataset.view !== view);
-  document.querySelectorAll(".nav").forEach(n => n.classList.toggle("on", n.dataset.go === view || (view === "project" && n.dataset.go === "projects")));
+  document.querySelectorAll(".nav").forEach(n => {
+    const current = n.dataset.go === (view === "project" ? "projects" : view);
+    n.classList.toggle("on", current);
+    if (current) {
+      n.setAttribute("aria-current","page");
+      $("where").textContent = pageName(n);
+    } else n.removeAttribute("aria-current");
+  });
   if (state) render();
 }
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
@@ -861,7 +1180,7 @@ function decisionCard(a, me) {
 
 function projectRow(p) {
   const s = steps(p), c = counts(p.id);
-  return `<button class="list-row" data-project="${p.id}">
+  return `<button class="list-row" data-project="${p.id}">${projectMark(p)}
     <span class="grow"><span class="row" style="justify-content:space-between;flex-wrap:nowrap"><b class="ellip">${esc(p.name)}</b>${stageChip(p)}</span>
       <span class="progress slim"><i style="width:${s.pct}%"></i></span>
       <span class="muted">${c.done} of ${c.total} tickets done · ${usd(spentOf(p.id))}${p.budget ? ` of ${usd(p.budget)}` : ""}</span></span></button>`;
@@ -870,29 +1189,35 @@ function projectRow(p) {
 function renderHome(me, mine) {
   const h = new Date().getHours(), active = state.projects.filter(p => !["done", "dropped", "parked"].includes(p.stage));
   const working = state.tickets.filter(t => ["in_progress", "in_review"].includes(t.status)).length;
-  const todo = state.tickets.filter(t => t.status === "todo").length;
+
   $("greet").textContent = `${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${state.you.name}`;
-  $("greet-sub").textContent = `${mine.length ? `${mine.length} decision${mine.length > 1 ? "s" : ""} waiting for you` : "Nothing needs you right now"} · ${active.length} active project${active.length === 1 ? "" : "s"}`;
-  paint("tiles", `
-    <button class="tile ${mine.length ? "alert" : ""}" data-go="decisions"><span class="n">${mine.length}</span><span class="l">Waiting for you</span></button>
-    <button class="tile" data-go="projects"><span class="n">${active.length}</span><span class="l">Active projects</span></button>
-    <button class="tile" data-go="tickets"><span class="n">${working}</span><span class="l">Being worked on · ${todo} to do</span></button>
-    <button class="tile" data-go="costs"><span class="n money">${usd(state.costs.total.cost)}</span><span class="l">Spent so far</span></button>`);
+  $("greet-sub").textContent = new Intl.DateTimeFormat("en-US", {weekday:"long",month:"long",day:"numeric",year:"numeric"}).format(new Date());
+  $("decision-panel").hidden = !mine.length;
+  const metrics = [
+    ["projects", active.length, "Active projects", "M3 6h7l2 2h9v12H3zM3 12h18"],
+    ["tickets",working,"Tickets in progress","M4 5h16v14H4zM8 12l3 3 5-6"],
+    ["decisions",mine.length,"Pending decisions","M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z"],
+    ["costs",usd(state.costs.total.cost),"Estimated spend","M12 2v20M17 6c-1-2-10-3-10 2 0 5 10 2 10 7 0 5-9 4-11 2"]
+  ];
+  paint("tiles", metrics.map(([go,value,label,d])=>`<button class="tile" data-go="${go}">
+    <span class="tile-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></span>
+    <span><span class="l">${label}</span><span class="n">${value}</span></span></button>`).join(""));
   paint("home-decisions", mine.slice(0, 4).map(a => {
     const p = state.projects.find(x => x.id === a.project_id);
     return `<button class="list-row" data-go="decisions" data-expand="${a.id}"><span class="grow"><span class="kind">${esc(KIND[a.kind] || a.kind)}</span>
       <span class="ellip" style="display:block">${esc(a.title)}</span></span><span class="muted">${p ? esc(p.name) : ""}</span></button>`;
   }).join("") + (mine.length > 4 ? `<p class="muted">and ${mine.length - 4} more</p>` : "") || `<div class="empty">Nothing needs you right now. The team keeps working until it does.</div>`);
-  paint("home-welcome", state.projects.length ? "" : `<div class="card"><div class="card-head"><h2>Welcome to ${esc(state.company)}</h2></div>
-    <p style="margin:0 0 .6rem">Your AI team is hired and waiting. Two steps to your first product:</p>
-    ${state.ai && !state.ai.ready ? `<div class="ev"><span class="grow"><b>First: choose how your agents think.</b> <span class="muted">${esc(state.ai.reason)}</span></span><button class="primary" data-go="machine">Set up</button></div>` : ""}
-    <div class="ev"><span class="grow"><b>1. Check this computer.</b> <span class="muted">See what your projects and agents need (Git, Python, Node, Docker, Codex, Claude Code...) and install what is missing, with your OK for each.</span></span><button data-go="machine">Machine</button></div>
-    <div class="ev"><span class="grow"><b>2. Tell the team what to build.</b> <span class="muted">An idea in a sentence or two. The team assesses it, plans it and asks you before anything is built.</span></span><button class="primary" data-new-idea>New idea</button></div>
-    ${state.desktop ? `<p class="muted" style="margin:.6rem 0 0">On your own computer you are both ${esc(state.humans.ceo)} (CEO) and ${esc(state.humans.cto)} (CTO): switch at the bottom left. Names, models and policies are in org.yaml in your company folder.</p>` : ""}</div>`);
+  paint("home-welcome", state.projects.length ? "" : `<div class="card">
+    <div class="card-head"><h2>Before your first build</h2></div>
+    <div class="row"><span class="grow">Check which tools are installed and review anything your project needs.</span>
+      <button data-go="machine">Check setup</button></div>
+    ${state.desktop ? '<p class="muted">Switch between CEO and CTO in the sidebar to review decisions for each role.</p>' : ""}</div>`);
   paint("home-projects", state.projects.filter(p => p.stage !== "dropped").slice(0, 6).map(projectRow).join("")
     || `<div class="empty">No projects yet. <button class="quiet" data-new-idea>Submit your first idea</button></div>`);
-  paint("home-activity", state.events.slice(0, 14).map(e => `<div class="ev"><span class="t">${ago(e.ts).replace(" ago", "")}</span>
-    <span class="grow"><span class="a">${esc(e.actor)}</span> ${linkTickets(esc(e.message))}</span></div>`).join("") || `<div class="empty">Nothing yet.</div>`);
+  paint("home-activity", state.events.slice(0,8).map(e => `<div class="ev">
+    <span class="event-icon" style="--h:${hue(e.actor || 'Vittics')}">${esc((e.actor || "V").slice(0,1).toUpperCase())}</span>
+    <span class="grow"><b>${esc(e.actor || "Vittics")}</b><span class="event-body">${linkTickets(esc(e.message))}</span></span>
+    <span class="t">${ago(e.ts).replace(" ago","")}</span></div>`).join("") || '<div class="empty">Updates will appear here when your team starts work.</div>');
 }
 
 function renderOffice() {
@@ -926,7 +1251,7 @@ function renderOffice() {
 
 function nextStep(p) {
   if (p.kind !== "task") return (state.next_steps || {})[p.stage] || "";
-  return ({ build: "The team builds and reviews the ticket.", release_approval: "Lucky reviews the changes.",
+  return ({ build: "The team builds and reviews the ticket.", release_approval: "the CTO reviews the changes.",
     release_blocked: "The CTO chooses human verification, rechecking, or code repair.", paused: "Resume when ready or resolve the pause reason.",
     done: "Done. Download the patch or pull the branch." })[p.stage] || "";
 }
@@ -935,7 +1260,7 @@ function renderProjects() {
   paint("projects", state.projects.map(p => {
     const s = steps(p), c = counts(p.id), next = nextStep(p);
     return `<button class="pcard" data-project="${p.id}">
-      <span class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><span class="ptitle">${esc(p.name)}</span><span>${chips(p)}</span></span>
+      <span class="row project-heading">${projectMark(p)}<span class="ptitle grow">${esc(p.name)}</span><span>${chips(p)}</span></span>
       <span class="row" style="margin-top:.35rem">${stageChip(p)}</span>
       <span class="progress"><i style="width:${s.pct}%"></i></span>
       <span class="muted" style="display:block">${c.done} of ${c.total} tickets done${c.open ? ` · ${c.open} open` : ""} · ${usd(spentOf(p.id))}${p.budget ? ` of ${usd(p.budget)}` : ""}</span>
@@ -956,6 +1281,7 @@ function renderProject() {
   const me = state.you.role, p = state.projects.find(x => x.id === viewId);
   if (!p) return paint("project-view", `<button class="back" data-go="projects">← Projects</button><div class="card empty">That project does not exist.</div>`);
   loadProjectReport(p.id);
+  const usage = state.costs.projects.find(item => item.id === p.id);
   const s = steps(p), c = counts(p.id);
   const next = nextStep(p);
   const pm = state.departments.flatMap(d => d.agents).find(a => a.role === "product_manager" && a.status !== "fired");
@@ -968,22 +1294,24 @@ function renderProject() {
   const events = state.events.filter(e => e.project_id === p.id).slice(0, 10);
   paint("project-view", `
     <button class="back" data-go="projects">← Projects</button>
-    <div class="page-head"><div><h1>${esc(p.name)}${chips(p)}</h1><p>${stageChip(p)} <span style="margin-left:.3rem">${c.done} of ${c.total} tickets done · ${usd(spentOf(p.id))} spent</span>
+    <div class="page-head"><div><h1>${esc(p.name)}${chips(p)}</h1><p>${stageChip(p)} <span style="margin-left:.3rem">${c.done} of ${c.total} tickets done · ${usd(spentOf(p.id))} spent${usage ? " · " + tokens(usage).toLocaleString() + " tokens" : ""}</span>
       ${p.source ? `<br><span class="muted">On ${esc(p.source)}, branch <b>${esc(p.branch)}</b>${p.base_branch ? ` from ${esc(p.base_branch)}` : ""}. Agents never push; download the patch or pull the branch from ${esc(p.workspace)}.</span>` : ""}</p></div>
       <div class="actions">
         ${p.kind === "task" ? `<button class="primary" data-changes="${p.id}">Changes</button>${p.base_branch ? `<button data-patch="${p.id}">Download patch</button>` : ""}`
           : state.idea_stages.includes(p.stage) && p.stage !== "plan_approval" ? "" : `<button class="primary" data-review="${p.id}">Review product</button>`}
         <button data-report="${p.id}">Status report</button>
+        ${["done", "live", "dropped", "parked"].includes(p.stage) ? "" : `<button class="quiet" data-run="${p.id}">${p.stage === "paused" ? "Resume" : "Resume work"}</button>`}
+        ${["done", "live", "dropped", "parked", "paused"].includes(p.stage) ? "" : `<button class="quiet" data-pause="${p.id}" title="Stop this project; work in progress finishes first">Pause</button>`}
+        <details class="project-tools"><summary>More actions</summary><div>
         ${me === "ceo" ? `<button data-board-review="${p.id}">Board review</button>` : ""}
         <button data-security-scan="${p.id}">Security scan</button>
         ${["idea", "plan", "prd", "architecture", "build"].includes(p.stage) ? `<button data-work="${p.id}" title="Run up to five work cycles; stop at approvals or budget limits">Work 5 cycles</button>` : ""}
         ${built(p) && p.kind !== "task" ? `<button data-feedback="${p.id}">Customer feedback</button>` : ""}
         ${pm ? `<button data-chat="${pm.id}">Message ${esc(pm.name)}</button>` : ""}
         ${p.stage === "parked" && me === "ceo" ? `<button data-revisit="${p.id}">Revisit this idea</button>` : ""}
-        ${["done", "live", "dropped", "parked"].includes(p.stage) ? "" : `<button class="quiet" data-run="${p.id}">${p.stage === "paused" ? "Resume" : "Resume work"}</button>`}
-        ${["done", "live", "dropped", "parked", "paused"].includes(p.stage) ? "" : `<button class="quiet" data-pause="${p.id}" title="Stop this project; work in progress finishes first">Pause</button>`}
         ${me === "ceo" ? `<button class="quiet" data-remove="${p.id}" data-name="${esc(p.name)}" title="Remove this project for good">Remove project</button>` : ""}
         ${me === "cto" && ["build", "release_blocked", "paused"].includes(p.stage) ? `<button data-verification-wait="${p.id}">Wait for verification</button>` : ""}
+        </div></details>
       </div></div>
     <div class="stepper">${s.list.map((st, i) => `<div class="step ${s.done || i < s.at ? "past" : i === s.at ? "now" : ""}"><i></i>${esc(st.label)}</div>`).join("")}</div>
     <div class="cols">
@@ -998,7 +1326,7 @@ function renderProject() {
         </div>
       </div>
       <div>
-        <div class="card"><div class="card-head"><h2>Idea to production</h2></div>
+        <div class="card"><div class="card-head"><h2>Project controls</h2></div>
           <h3>Manual approvals</h3>
           ${(() => {
             const settings = JSON.parse(p.approval_overrides || '{}');
@@ -1014,7 +1342,7 @@ function renderProject() {
               </div>`;
             }).join('');
           })()}
-          <p class="muted">ON requires manual approval. OFF automatically handles routine approvals, including verified final sign-off. Failures, budget increases and deployment approvals still need a person. Each switch overrides Autopilot for that role.</p>
+          <p class="muted">Turn off a role to automate routine approvals and verified final sign-off. Failures, budget increases and deployments still need a person. Each switch overrides Autopilot for that role.</p>
           <label class="row" style="gap:.4rem;align-items:center;margin-bottom:.5rem">Autopilot
             <select data-autopilot="${p.id}" style="width:auto">${Object.entries(state.autopilot_levels || {}).map(([k, v]) =>
               `<option value="${k}" ${p.autopilot === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
@@ -1104,6 +1432,9 @@ function renderActivity() {
 
 function render() {
   const me = state.you.role, mine = state.approvals.filter(a => a.required_role === me);
+  $("profile").textContent = state.you.name.slice(0,1).toUpperCase();
+  $("alert-dot").hidden = !mine.length;
+  $("alerts").title = mine.length ? mine.length + " awaiting your decision" : "Decision inbox";
   $("company").textContent = state.company;
   $("logo").textContent = (state.company[0] || "V").toUpperCase();
   $("build-label").textContent = "Vittics Builder " + (state.build || state.version || "");
@@ -1228,19 +1559,37 @@ function budgetLine(p) {
   return `<div class="muted money" style="margin-top:.5rem">Cost ${usd(s)} ${b ? `of ${usd(b)} budget` : "· no budget limit"}${change}</div>
     ${b ? `<div class="budgetbar"><i class="${cls}" style="width:${pct}%"></i></div>` : ""}`;
 }
+function tokens(item) {
+  return (item.input_tokens || 0) + (item.output_tokens || 0);
+}
 function renderCosts() {
   const c = state.costs;
   const rows = (items, label) => items.length ? `<table>${items.map(i => `<tr><td>${esc(i[label])}</td><td class="money" style="text-align:right">${usd(i.spent)}</td></tr>`).join("")}</table>` : `<p class="muted">Nothing yet.</p>`;
-  $("costs").innerHTML = `<div class="costgrid">
-    <div class="card"><div class="muted">Total so far (estimate)</div><div class="big money">${usd(c.total.cost)}</div>
-      <div class="muted money">${((c.total.input_tokens + c.total.output_tokens) / 1e6).toFixed(2)}M reported tokens${c.outside_projects ? ` · ${usd(c.outside_projects)} outside projects` : ""}</div>
-      <div class="muted">Includes input, output and reported cache reads. Some engines provide only a combined count. Subscription quota usage may differ.</div>
-      ${c.total.cached_tokens ? `<div class="muted money">${(c.total.cached_tokens / 1e6).toFixed(2)}M reported cache reads included</div>` : ""}
-      ${c.unpriced_models.length ? `<p class="muted" style="color:var(--warn)">No price for ${esc(c.unpriced_models.join(", "))}; set llm.prices in org.yaml.</p>` : ""}</div>
-    <div class="card"><h3>By project</h3>${c.projects.length ? `<table>${c.projects.map(p => `<tr><td>${esc(p.name)}${(p.by_purpose || []).length ? `<div class="muted" title="Reported tokens by kind of work">${p.by_purpose.slice(0, 5).map(w => `${esc(w.purpose || "other")} ${(((w.input_tokens || 0) + (w.output_tokens || 0)) / 1e6).toFixed(1)}M (${w.calls})`).join(" · ")}</div>` : ""}</td><td class="money" style="text-align:right">${usd(p.spent)}${p.budget ? ` / ${usd(p.budget)}` : ""}<div class="muted">${p.calls === 1 ? "1 call" : (p.calls || 0) + " calls"} · ${((p.input_tokens || 0) + (p.output_tokens || 0)).toLocaleString()} tokens${p.cached_tokens ? ` (${Math.round(100 * p.cached_tokens / Math.max(p.input_tokens + p.output_tokens, 1))}% cached)` : ""}</div></td></tr>`).join("")}</table>` : `<p class="muted">No projects.</p>`}</div>
+  const projects = [...c.projects].sort((a,b) => tokens(b) - tokens(a));
+  const peak = Math.max(1, tokens(projects[0] || {}));
+  const stats = [["Estimated spend",usd(c.total.cost)],["Reported tokens",tokens(c.total).toLocaleString()],
+    ["Cache reads",(c.total.cached_tokens || 0).toLocaleString()]];
+  const openUsage = new Set(Array.from($("costs").querySelectorAll("details[open]"), item => item.dataset.usage));
+  paint("costs", `<div class="costgrid">
+    ${stats.map(([label,value]) => `<div class="card"><div class="muted">${label}</div><strong class="big money">${value}</strong></div>`).join("")}
+    </div>
+    <p class="muted">Reported tokens include input, output and reported cache reads. Some engines only report a combined count.
+      ${c.outside_projects ? `${usd(c.outside_projects)} spent outside projects.` : ""}</p>
+    ${c.unpriced_models.length ? `<p style="color:var(--warn)">No price for ${esc(c.unpriced_models.join(", "))}. Set llm.prices in org.yaml.</p>` : ""}
+    <div class="card"><h2>Token usage by project</h2>
+      ${projects.map(p => `<div class="usage-row">
+        <div class="row"><strong class="grow">${esc(p.name)}</strong><span class="money">${usd(p.spent)}${p.budget ? " / " + usd(p.budget) : ""}</span></div>
+        <div class="usage-bar" aria-hidden="true"><div style="width:${100*tokens(p)/peak}%"></div></div>
+        <span class="muted">${tokens(p).toLocaleString()} tokens · ${p.calls === 1 ? "1 call" : (p.calls || 0) + " calls"}${p.cached_tokens ? " · " + p.cached_tokens.toLocaleString() + " cached tokens" : ""}</span>
+        ${p.by_purpose?.length ? `<details data-usage="${p.id}"><summary>Breakdown by task</summary>${p.by_purpose.map(w => `<div class="muted">${esc(w.purpose || "Other")} · ${tokens(w).toLocaleString()} tokens · ${w.calls} calls</div>`).join("")}</details>` : ""}
+      </div>`).join("") || '<p class="muted">No projects yet.</p>'}</div>
+    <div class="costgrid">
     <div class="card"><h3>By department</h3>${rows(c.departments, "department")}</div>
     <div class="card"><h3>Top agents</h3>${rows(c.agents, "name")}</div></div>
-    <p class="muted">Estimated from Anthropic list prices; your Anthropic bill is the source of truth.</p>`;
+    <p class="muted">Estimates use configured prices. Check your provider for actual charges and subscription usage.</p>`);
+  for (const item of $("costs").querySelectorAll("details")) {
+    if (openUsage.has(item.dataset.usage)) item.open = true;
+  }
 }
 
 // ---- product review ----
@@ -1304,7 +1653,7 @@ async function openReports(pid) {
   reportFor = pid; reportShown = sig;
   const pending = list.some(r => r.status === "pending");
   $("report-body").innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Status: ${esc(p ? p.name : "")}</h2><button class="quiet" id="report-close">Close</button></div>
-    <div class="row" style="margin:.5rem 0"><button class="primary" id="report-new" ${pending ? "disabled" : ""}>${pending ? "Ram is writing a report…" : "Get a new report"}</button></div>
+    <div class="row" style="margin:.5rem 0"><button class="primary" id="report-new" ${pending ? "disabled" : ""}>${pending ? "The team is writing a report…" : "Get a new report"}</button></div>
     ${list.filter(r => r.status === "sent").map((r, i) => `<div class="fb"><div class="muted">${esc(r.created_at.slice(0, 16).replace("T", " "))} · ${esc(r.author)} · ${esc(r.trigger)}</div>
       ${i === 0 ? `<div class="report">${linkTickets(esc(r.body))}</div>` : `<details><summary>Show</summary><div class="report">${linkTickets(esc(r.body))}</div></details>`}</div>`).join("") || `<p class="muted">No reports yet. Reports are also written automatically at milestones.</p>`}`;
   if (!$("report-dlg").open) $("report-dlg").showModal();
@@ -1710,6 +2059,128 @@ document.addEventListener("click", e => {
   else if (d.commit) openDiff(`Commit ${d.commit}`, `/api/projects/${d.cproject}/commits/${d.commit}`);
   else if (d.patch) downloadPatch(Number(d.patch)).catch(err => { $("error").textContent = err.message; });
   else if (d.newTask !== undefined) { $("task-dlg").showModal(); $("k-title").focus(); }
+});
+
+// Workspace navigation stays separate from the live dashboard render loop.
+function projectMark(p) {
+  const icons = [
+    "M3 6l9-4 9 4-9 4zM3 11l9 4 9-4M3 16l9 4 9-4",
+    "M5 20v-8M12 20V4M19 20V8", "M3 12h5l3-9 4 18 3-9h3",
+    "M5 4h14v16H5zM5 9h14M9 13h.1M15 13h.1M9 17h.1M15 17h.1",
+    "M4 8h16l-1 13H5zM9 9V6a3 3 0 0 1 6 0v3"
+  ];
+  const i = /store|shop|cart/i.test(p.name) ? 4 : /calc/i.test(p.name) ? 3 :
+    /pulse|health/i.test(p.name) ? 2 : /analytics|dashboard/i.test(p.name) ? 1 : 0;
+  return `<span class="project-mark tint-${i}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg></span>`;
+}
+function dismissTools(event) {
+  const tools = document.querySelector(".project-tools[open]");
+  if (!tools || (event.type === "click" && tools.querySelector("summary").contains(event.target))) return;
+  if (tools.contains(document.activeElement)) tools.querySelector("summary").focus();
+  tools.open = false;
+}
+document.addEventListener("click", dismissTools, true);
+document.addEventListener("keydown", event => { if (event.key === "Escape") dismissTools(event); });
+const smallScreen = matchMedia("(max-width: 900px)");
+function closeNavigation() {
+  const wasOpen = document.body.classList.contains("nav-open");
+  document.body.classList.remove("nav-open");
+  $("workspace").inert = false;
+  $("menu").setAttribute("aria-expanded","false");
+  $("shade").hidden = true;
+  if (wasOpen && smallScreen.matches) $("menu").focus();
+}
+$("menu").onclick = () => {
+  document.body.classList.add("nav-open");
+  $("workspace").inert = true;
+  $("menu").setAttribute("aria-expanded","true");
+  $("shade").hidden = false;
+  $("close-nav").focus();
+};
+$("shade").onclick = $("close-nav").onclick = closeNavigation;
+$("sidebar").addEventListener("click", e => {
+  if (e.target.closest(".nav, #switch-role, #signout")) closeNavigation();
+});
+smallScreen.addEventListener("change",closeNavigation);
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").title = theme === "dark" ? "Use light mode" : "Use dark mode";
+  $("theme").setAttribute("aria-pressed", String(theme === "dark"));
+  $("theme").querySelector("path").setAttribute("d",theme === "dark" ?
+    "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" :
+    "M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z");
+}
+function syncTheme() {
+  applyTheme(localStorage.getItem("vittics-theme") || (darkSystem.matches ? "dark" : "light"));
+}
+$("theme").onclick = () => {
+  localStorage.setItem("vittics-theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  syncTheme();
+};
+darkSystem.addEventListener("change",syncTheme);
+syncTheme();
+
+function briefHelp() {
+  const mode = {key:"You review key decisions and sign off before release.", final:"Routine approvals are automatic. You sign off before release.", off:"You review each stage before work continues."};
+  $("brief-help").textContent = mode[$("build-level").value] + " Exceptions always need review.";
+}
+$("build-level").onchange = briefHelp;
+briefHelp();
+
+const finder = $("finder");
+let cursor = 0;
+function pageName(button) {
+  return Array.from(button.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)
+    .map(node => node.textContent.trim()).join(" ");
+}
+function searchWorkspace() {
+  const query = $("find-text").value.trim().toLowerCase();
+  const projects = state.projects.map(p=>[p.name,"Project","project/"+p.id]);
+  const pages = Array.from(document.querySelectorAll(".nav"),n=>[pageName(n),"Page",n.dataset.go]);
+  const matches = [...projects,...pages].filter(([label])=>label.toLowerCase().includes(query));
+  $("find-results").innerHTML = matches.map(([name,kind,route],i)=>
+    `<button class="list-row" id="match-${i}" data-route="${esc(route)}"><span class="grow ellip">${esc(name)}</span><span class="muted">${kind}</span></button>`
+  ).join("") || '<div class="empty">No matching projects or pages.</div>';
+  cursor = 0;
+  if (matches.length) $("match-0").classList.add("chosen");
+}
+$("jump").onclick = () => {
+  if (!state) return;
+  $("find-text").value = "";
+  searchWorkspace();
+  finder.showModal();
+  $("find-text").focus();
+};
+$("find-text").oninput = searchWorkspace;
+$("find-close").onclick = () => finder.close();
+finder.addEventListener("close",()=>{ $("find-results").replaceChildren(); $("find-text").value=""; });
+$("find-results").onclick = e => {
+  const link = e.target.closest("[data-route]");
+  if (!link) return;
+  finder.close();
+  location.hash = "#/" + link.dataset.route;
+};
+$("find-text").onkeydown = e => {
+  const matches = $("find-results").querySelectorAll("button");
+  if (!matches.length) return;
+  if (e.key === "Enter") { e.preventDefault(); matches[cursor].click(); return; }
+  if (!["ArrowDown","ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  matches[cursor].classList.remove("chosen");
+  cursor = (cursor + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+  matches[cursor].classList.add("chosen");
+  matches[cursor].scrollIntoView({block:"nearest"});
+};
+$("shortcut").textContent = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.body.classList.contains("nav-open")) closeNavigation();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="k" && state && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    closeNavigation();
+    $("jump").click();
+  }
 });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
