@@ -25,6 +25,26 @@ BUILTIN = Path(__file__).with_name("skills")
 HEADER = re.compile(r"^---\s*\n(.*?)\n---\s*\n(.*)$", re.S)
 
 
+# Original, short task guidance. Only the first applicable guide enters a prompt.
+TASK_GUIDES = (
+    (r"\b(debugging|regression|reproduce)\b", "Fault isolation",
+     "Use the existing failure output. Locate the first incorrect boundary, reproduce it with the smallest "
+     "focused check, then verify the fix. Missing access calls for evidence, not speculative edits."),
+    (r"\b(android|ios|swiftui|flutter|react native)\b", "Device behavior",
+     "Use the project's target SDK. Check state restoration and permission denial. Distinguish simulator results "
+     "from physical device checks and identify unavailable targets."),
+    (r"\b(react|next\.js|nextjs)\b", "React rendering",
+     "Trace network waterfalls and repeated renders before optimizing. Start independent reads together, "
+     "keep client payloads small and verify loading and error states."),
+    (r"\b(browser|playwright|responsive|frontend|web UI)\b", "Browser verification",
+     "Use the running HTTP origin and wait for the app's ready state. Exercise the changed flow with disposable "
+     "data. Check rendered state after reload. Record the URL, viewport and observed result or missing access."),
+    (r"\b(sqlite|postgresql|migration|database)\b", "Persistent data",
+     "Check the existing schema and migration path. Exercise rollback on a failed write and verify relationships "
+     "after reopening a disposable database."),
+)
+
+
 class SkillError(ValueError):
     pass
 
@@ -56,10 +76,15 @@ class Skills:
                 out.append({**parse(f.read_text(encoding="utf-8"), f.stem), "builtin": False, "file": str(f)})
         return out
 
-    def for_kind(self, kind: str, department: str | None = None) -> str:
+    def for_kind(self, kind: str, department: str | None = None, context: str = "") -> str:
         """The skills an agent of this kind of role (in this department) works by, as prompt text."""
         chosen = [s for s in self.all() if s["enabled"] and s["body"] and (not s["kinds"] or kind in s["kinds"])
                   and (not s["departments"] or department is None or department in s["departments"])]
+        if context and kind in ("builder", "qa", "reviewer"):
+            for pattern, title, body in TASK_GUIDES:
+                if re.search(pattern, context, re.I):
+                    chosen.append({"title": title, "body": body})
+                    break
         if not chosen:
             return ""
         return "Company skills (follow these; the CEO's and CTO's instructions come first):\n\n" + "\n\n".join(
@@ -81,9 +106,13 @@ class Skills:
         if stem.upper() == "CLAUDE":
             stem = "imported-guidelines"
         skill = parse(text, re.sub(r"[^a-z0-9-]+", "-", stem.lower()).strip("-") or "skill")
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", skill["name"]):
+            raise SkillError("Use a simple skill name without path separators.")
         if len(skill["body"]) < 20:
             raise SkillError("That file has no guideline text.")
         self.folder.mkdir(parents=True, exist_ok=True)
         target = self.folder / f"{skill['name']}.md"
+        if target.is_symlink():
+            raise SkillError("Cannot overwrite a linked skill.")
         target.write_text(text if HEADER.match(text) else f"---\nname: {skill['name']}\nsource: {ref}\n---\n{text}", encoding="utf-8")
         return {**skill, "file": str(target)}

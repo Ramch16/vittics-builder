@@ -292,3 +292,16 @@ def test_a_normal_failure_mentioning_authentication_is_still_the_agents_own(tmp_
     engine = {"command": [sys.executable, str(script)], "output": "claude-json", "prompt": "stdin"}
     out = run_cli(engine, system="", prompt="build", cwd=str(tmp_path), model="", write=True, run=True, timeout=10)
     assert out["is_error"] and "turn limit" in out["text"]
+
+
+def test_assigned_cli_prompt_omits_closed_history(cli):
+    co, say, calls = cli
+    builder = on_cli(co, "Hari")
+    p = co.pipeline.create_project("Greeter", "A tiny library.")
+    task = co.tickets.create(p['id'], 'Open assignment', 'Core', 'Lucky', status='todo', role='backend_engineer')
+    closed = co.tickets.create(p['id'], 'Closed history', 'Older work', 'Lucky', status='todo', role='backend_engineer')
+    co.db.run("UPDATE tasks SET status='done' WHERE id=?", closed['id'])
+    say('Implemented')
+    co.runtime.run(builder, 'Build it.', co.pipeline.workspace(p), project_id=p['id'], meta={'ticket_id': task['id']})
+    prompt = calls()[0]['prompt']
+    assert 'Open assignment' in prompt and 'Closed history' not in prompt

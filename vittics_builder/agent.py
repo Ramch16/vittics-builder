@@ -108,7 +108,7 @@ class AgentRuntime:
         waiting = self.runs.take_steers(agent["id"])              # sent while the agent was between runs
         if waiting:
             instructions += "\n\n" + self.runs.steer_text(waiting)
-        kind = self.org.role(agent["role"])["kind"]
+        kind = self._assignment_role(agent, meta, kw.get("extra_tools"))["kind"]
         if self.learning:
             strategy, signature, instructions = self.learning.prepare(kind,instructions,meta.get('strategy'))
             meta = {**meta,'strategy':strategy,'signature':signature}
@@ -171,11 +171,18 @@ class AgentRuntime:
                 self.router.finish(route_id, route_started, 'completed' if res.completed else 'stopped', run_id)
             return res
 
+    def _assignment_role(self, agent, meta, extra_tools):
+        """A test engineer covering independent QA uses QA instructions and routing."""
+        role = self.org.role(agent["role"])
+        if (meta or {}).get("author") and role["id"] == "test_automation_engineer" and "submit_review" in (extra_tools or []):
+            role = {**role, "kind": "qa", "prompt": self.org.role("qa_engineer")["prompt"]}
+        return role
+
     def _run(self, agent: dict, instructions: str, ws: Workspace | None, *, project_id: int | None = None,
              meta: dict | None = None, depth: int = 0, history: list[dict] | None = None,
              only_tools: set[str] | None = None, chat_with: str | None = None,
              extra_tools: list[str] | None = None) -> RunResult:
-        role = self.org.role(agent["role"])
+        role = self._assignment_role(agent, meta, extra_tools)
         names = json.loads(role["tools"])
         if only_tools is not None:
             names = [n for n in names if n in only_tools]
@@ -204,7 +211,7 @@ class AgentRuntime:
         if self.vault and project_id and (keys := self.vault.for_agents(project_id)):
             memories = "\n\n".join(x for x in (memories, keys) if x)          # names only, never values
         if self.skills and not chat_with:
-            memories = "\n\n".join(x for x in (self.skills.for_kind(role["kind"], role["department"]), memories) if x)
+            memories = "\n\n".join(x for x in (self.skills.for_kind(role["kind"], role["department"], meta.get("skill_context", "")), memories) if x)
         if str(agent["model"]).startswith("cli:"):
             return self._run_cli(agent, role, names, instructions, ws, project_id, meta, history, chat_with, memories)
         messages: list[dict] = [*(history or []), {"role": "user", "content": instructions}]
@@ -277,7 +284,13 @@ class AgentRuntime:
             prompt = "Conversation so far:\n" + "\n".join(
                 f"{'Them' if m['role'] == 'user' else 'You'}: {m['content']}" for m in history) + "\n\nNow:\n" + prompt
         if project_id and self.tickets and "list_tickets" in names:   # no live tool: give the board up front
-            board = self.tickets.agent_tool(agent, "list_tickets", {}, project_id, meta.get("ticket_id"), result)
+            if meta.get("ticket_id") and not chat_with:
+                # Include open work for duplicate detection, omitting closed history.
+                rows = self.db.all("SELECT id, status, title FROM tasks WHERE project_id=? "
+                                   "AND status NOT IN ('cancelled','done') ORDER BY id", project_id)
+                board = "\n".join(f"T-{t['id']} [{t['status']}] {t['title']}" for t in rows) or "No open tickets."
+            else:
+                board = self.tickets.agent_tool(agent, "list_tickets", {}, project_id, meta.get("ticket_id"), result)
             prompt += f"\n\nThe project's tickets right now:\n{board}"
         can_write = bool(ws) and bool({"write_file", "replace_in_file"} & set(names))   # same rights as the role's tools
         can_run = bool(ws) and "run_command" in names
@@ -303,7 +316,7 @@ class AgentRuntime:
                 # A builder sent back on the same ticket keeps its conversation (it already read the files and wrote
                 # the code); reviewers and QA always start fresh, so a check stays independent.
                 key = (f"{project_id}:{agent['id']}:{meta['ticket_id']}"
-                       if self.s.cli_resume and role["kind"] == "builder" and project_id and meta.get("ticket_id")
+                       if self.s.cli_resume and not meta.get("author") and role["kind"] == "builder" and project_id and meta.get("ticket_id")
                        and engine.get("session_args") and not chat_with else None)
                 kept = self.db.one("SELECT session_id FROM cli_sessions WHERE key=?", key) if key else None
                 if key and kept:

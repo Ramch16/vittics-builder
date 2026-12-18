@@ -281,3 +281,23 @@ def test_failing_checks_on_this_computer_skip_qa_and_go_back_to_engineering(tmp_
     assert repair and 'failed when run on this computer' in repair["description"] and 'exit code 3' in repair["description"]
     first_repair = min(i for i, (meta, _) in enumerate(provider.prompts) if meta.get("task_key") == "verify-1")
     assert not any(meta.get("purpose") == "integration" for meta, _ in provider.prompts[:first_repair])
+
+
+def test_missing_audit_evidence_stops_automatic_release(co, monkeypatch):
+    from vittics_builder.autopilot import Autopilot
+    original = co.runtime.run
+
+    def run(agent, instructions, ws, **kwargs):
+        if agent['role'] == 'security_auditor':
+            ws.write_file('docs/audits/security_auditor.md', 'Need device access')
+            return RunResult(completed=True, review=dict(score=70, verdict='request_changes',
+                blocker_type='verification', notes='Need device access',
+                acceptance=[dict(criterion='Device check', status='unverified', evidence='Need device access')]))
+        return original(agent, instructions, ws, **kwargs)
+
+    monkeypatch.setattr(co.runtime, 'run', run)
+    start_build(co)
+    assert decide_next(co, 'cto')['stage'] == 'release_approval'
+    [release] = [a for a in co.pipeline.inbox('cto') if a['kind'] == 'release']
+    assert 'Missing audit evidence' in release['summary'] and 'Need device access' in release['summary']
+    assert not Autopilot(co.pipeline)._verdict(release)[0]
