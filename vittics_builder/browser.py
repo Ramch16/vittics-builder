@@ -106,3 +106,48 @@ def journey(ws, config, args):
         raise
     except Exception as exc:
         raise ToolError(f'Browser journey failed ({type(exc).__name__}); inspect the application and selectors.') from exc
+
+
+def static_layout(ws, config):
+    """Render only the supplied static assets in an isolated, offline browser context."""
+    from playwright.sync_api import sync_playwright
+    origin = 'https://vittics.invalid/'
+    files = {origin + name: (mime, ws.resolve(name).read_bytes()) for name, mime in (
+        ('index.html','text/html'),('styles.css','text/css'),('app.js','text/javascript'))}
+    errors, results = [], []
+    def route(request):
+        asset = files.get(request.request.url)
+        if asset is None:
+            errors.append('Unexpected request blocked')
+            request.abort()
+        else:
+            request.fulfill(content_type=asset[0], body=asset[1])
+
+    with sync_playwright() as pw:
+        executable = config.get('executable_path') or os.environ.get('VITTICS_BROWSER_EXECUTABLE')
+        if not executable and not Path(pw.chromium.executable_path).exists():
+            executable = shutil.which('chromium') or shutil.which('chromium-browser')
+        browser = pw.chromium.launch(executable_path=executable, headless=True, env=command_environment(),
+                                     args=['--disable-background-networking'])
+        try:
+            for width,height in [(375,667),(1280,800)]:
+                for theme in ('light','dark'):
+                    context = browser.new_context(viewport=dict(width=width,height=height), color_scheme=theme,
+                                                  service_workers='block', accept_downloads=False, offline=True)
+                    context.route('**/*',route)
+                    page = context.new_page()
+                    page.set_default_timeout(5000)
+                    page.on('pageerror',lambda _: errors.append('JavaScript error'))
+                    page.goto(origin+'index.html')
+                    measures = page.evaluate("""() => {
+                        const targets = [...document.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+                        return {overflow:document.documentElement.scrollWidth>innerWidth ||
+                            document.documentElement.scrollHeight>innerHeight,
+                            buttons:targets.length,small:targets.filter(r=>r.width<44 || r.height<44).length}
+                    }""")
+                    page.screenshot(path=str(ws.resolve(f'.shots/layout-{width}-{theme}.png')))
+                    results.append(f'{width}x{height} {theme}: {measures}')
+                    context.close()
+        finally:
+            browser.close()
+    return 'Offline static layout observations (not proof of interaction or speech): ' + '; '.join(results + errors[:3])

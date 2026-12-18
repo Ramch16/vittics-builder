@@ -103,3 +103,15 @@ are unchanged; small-project audit exemptions still follow existing policy.
 Model routing now penalizes total recorded spend per reviewed success, including
 failed attempts, instead of cost per evaluation. Unknown prices remain unknown.
 Neither change establishes measured savings until the trials above are run.
+
+## Local calculator experiment, December 2026
+
+The same single-page calculator brief was used in two fresh workspaces for the [offline workflow](MICRO_APPS.md). Both used the Codex CLI. No calculator source was copied. The benchmark includes the CLI usage reported inside Vittics, excluding development of Vittics itself and the separate external verification harness.
+
+| Run | Reported tokens | Outcome |
+| --- | ---: | --- |
+| Earlier small workflow | 236,711 | Reached the manual gate, later signed off locally. One interrupted session may be uncounted. |
+| First micro attempt | 44,133 | Paused before rework. Review caught decimal cancellation and browser testing found unreliable touch feedback. |
+| Revised micro attempt | 30,453 | Reached the manual speech check in 168 seconds. Builder 9,259, reviewer 10,702, release QA 10,492. |
+
+The revised attempt passed 38 Node tests. A separate Chromium harness checked file and HTTP launches at 375×667 and 1280×800 in light and dark themes. It supplied its observations to release QA. Emulated touch and DOM live-region updates cannot establish real device behavior or audible screen reader output. The test used an isolated company, specific arithmetic regressions and a fresh history. These results do not establish universal savings, unattended release, or a lower bound on future usage. Combined usage across the two new attempts was 74,586.

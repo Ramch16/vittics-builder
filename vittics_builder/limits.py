@@ -44,3 +44,30 @@ def raise_limit(db, project_id: int, which: str, used: int) -> int:
     new = used + RAISE_BY[which]
     db.run(f"UPDATE projects SET {COLUMNS[which]}=? WHERE id=?", new, project_id)
     return new
+
+
+class TokenBudgetReached(RuntimeError):
+    """Admission control, based on reported usage from completed calls."""
+
+
+def check_tokens(db, settings, pid, agent, meta):
+    if not pid:
+        return
+    limits = settings.raw.get('token_budgets') or {}
+    for scope, column, value in [('project', None, pid), ('agent', 'agent_id', agent['id']),
+                                 ('task', 'ticket_id', meta.get('ticket_id'))]:
+        cap = limits.get(scope)
+        if not cap or not value:
+            continue
+        sql = 'SELECT COALESCE(SUM(input_tokens + output_tokens),0) AS n FROM usage WHERE project_id=?'
+        args = [pid]
+        if column == 'ticket_id':
+            sql += ' AND run_id IN (SELECT id FROM runs WHERE ticket_id=?)'
+            args.append(value)
+        elif column:
+            sql += ' AND agent_id=?'
+            args.append(value)
+        spent = db.one(sql,*args)['n']
+        if spent >= int(cap):
+            raise TokenBudgetReached(f'{scope} {value} used {spent} of {cap} reported tokens. '
+                                     'Review usage and token_budgets in org.yaml before resuming.')

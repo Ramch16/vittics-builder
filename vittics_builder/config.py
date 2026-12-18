@@ -93,6 +93,14 @@ def load_settings(root: str | os.PathLike | None = None) -> Settings:
     migrate_company(root)
     org_file = root / "org.yaml"
     raw = yaml.safe_load((org_file if org_file.exists() else DEFAULT_ORG).read_text(encoding="utf-8")) or {}
+    budgets = raw.get("token_budgets", {})
+    if not isinstance(budgets, dict) or any(
+        key not in ("project", "task", "agent") or type(cap) is not int or cap < 0
+        for key, cap in budgets.items()
+    ):
+        raise ValueError("token_budgets expects nonnegative integer project, task and agent limits.")
+    if type(raw.get("micro_apps", True)) is not bool:
+        raise ValueError("micro_apps must be true or false.")
     llm, sandbox = raw.get("llm", {}), raw.get("sandbox", {})
     pipeline, humans = raw.get("pipeline", {}), raw.get("humans", {})
     hr_known = {k: v for k, v in raw.get("hr", {}).items() if k in HRPolicy.__dataclass_fields__}

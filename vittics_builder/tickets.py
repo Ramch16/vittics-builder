@@ -165,7 +165,7 @@ class Tickets:
         role = self._work_role(role) if role else self.pipeline._fix_role(project_id)
         if origin == 'agent':
             existing = self.db.one("SELECT id FROM tasks WHERE project_id=? AND origin='agent' "
-                                   "AND title=? AND description=? AND role=? AND type=? AND priority=? "
+                                   "AND lower(trim(title))=lower(trim(?)) AND trim(description)=trim(?) AND role=? AND type=? AND priority=? "
                                    "AND status IN ('backlog','todo','in_progress','in_review') ORDER BY id LIMIT 1",
                                    project_id, title, description, role, type, priority)
             if existing:
