@@ -71,6 +71,30 @@ def test_projects_need_what_their_files_and_commands_use(co):
     assert co.machine.requirements()["node"] == ["project P1 Shop"]     # the company view names the project
 
 
+@pytest.mark.parametrize(("marker", "tool"), [
+    ("project.godot", "godot"),
+    ("ProjectSettings/ProjectVersion.txt", "unity"),
+    ("Orbit. uproject".replace(" ", ""), "unreal"),
+])
+def test_native_game_projects_report_their_editor_requirement(co, marker, tool):
+    p = co.pipeline.create_project("Game", "A native game.")
+    root = co.pipeline.workspace(p).root
+    marker_path = root / marker
+    marker_path.parent.mkdir(parents=True, exist_ok=True)
+    marker_path.write_text("[application]\nconfig/name=Game\n", encoding="utf-8")
+    assert tool in co.machine.requirements(p["id"])
+
+
+def test_native_game_commands_report_editor_requirements(co):
+    p = co.pipeline.create_project("Game", "A native game.")
+    root = co.pipeline.workspace(p).root
+    (root / "product.json").write_text(json.dumps({"setup": "godot --headless --editor --quit",
+        "checks": [{"id": "build", "command": "UnrealEditor Game.uproject -run=Cook"}]}), encoding="utf-8")
+    need = co.machine.requirements(p["id"])
+    assert need["godot"] == ["product.json setup runs godot"]
+    assert need["unreal"] == ["product.json check build runs UnrealEditor"]
+
+
 def test_versions_daemons_and_sign_in_are_checked(co, bin_dir):
     d, tool = bin_dir
     assert co.machine.check("node")["state"] == "missing"

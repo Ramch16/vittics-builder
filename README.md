@@ -546,6 +546,20 @@ vittics-builder doctor --install node gemini             # asks before each one 
 vittics-builder doctor --missing                         # everything missing that can be installed
 ```
 
+### Native game projects
+
+Vittics Builder recognizes Godot projects through `project.godot`, Unity projects through
+`ProjectSettings/ProjectVersion.txt`, and Unreal projects through a `*.uproject` file. It also
+recognizes commands such as `godot`, `unity`, `Unity`, `unityhub`, and `UnrealEditor` in approved
+`product.json` checks. The Machine page reports the editor version and path when an app bundle is
+installed.
+
+Godot can be installed through the supported package manager. Unity Hub and Unreal Engine require
+their official installers and account or licence setup, so Vittics reports the exact manual step
+and waits for you to complete it. It never downloads a licensed editor or silently accepts an
+unverified editor. A native game should document its editor version, export templates or platform
+SDKs, build command, launch command, and a finite automated smoke check in `product.json`.
+
 ## The desktop app
 
 Vittics Builder also comes as a desktop app (Tauri). It starts its own bundled backend, keeps the company

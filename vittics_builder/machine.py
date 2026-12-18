@@ -50,16 +50,28 @@ CATALOG: dict[str, dict] = {
               "bundled": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"},
     "gemini": {"name": "Gemini CLI", "bin": "gemini", "version": ["gemini", "--version"], "npm": "@google/gemini-cli",
                "sign_in": "gemini, then choose Login with Google", "engine": "gemini"},
+    "godot": {"name": "Godot", "bin": "godot", "version": ["godot", "--version"],
+               "brew": "godot", "winget": "GodotEngine.GodotEngine", "app_paths": ["/Applications/Godot.app"],
+               "note": "Godot exports may also need platform templates installed from the Godot editor."},
+    "unity": {"name": "Unity Hub", "bin": "unityhub", "version": ["unityhub", "--version"],
+               "brew_cask": "unity-hub", "app_paths": ["/Applications/Unity Hub.app"],
+               "manual": "Install Unity Hub from https://unity.com/download and add the editor version required by the project."},
+    "unreal": {"name": "Unreal Engine", "bin": "UnrealEditor", "version": ["UnrealEditor", "-version"],
+                "app_paths": ["/Users/Shared/Epic Games/UE_*/Engine/Binaries/Mac/UnrealEditor.app"],
+                "manual": "Install Unreal Engine from Epic Games Launcher, then confirm the editor path in the project settings."},
 }
 CORE = ("git", "python")
 ENGINE_TOOLS = {t["engine"]: tid for tid, t in CATALOG.items() if t.get("engine")}
 FILES = {"package.json": "node", "requirements.txt": "python", "pyproject.toml": "python", "setup.py": "python",
          "Dockerfile": "docker", "docker-compose.yml": "docker", "compose.yaml": "docker", "go.mod": "go",
          "Cargo.toml": "rust", "pom.xml": "java", "build.gradle": "java", "build.gradle.kts": "java"}
+GAME_FILES = {"project.godot": "godot", "ProjectSettings/ProjectVersion.txt": "unity", "*.uproject": "unreal"}
 COMMANDS = {"npm": "node", "npx": "node", "node": "node", "pnpm": "node", "yarn": "node",
             "python": "python", "python3": "python", "pytest": "python", "pip": "python", "pip3": "python",
             "uv": "uv", "docker": "docker", "go": "go", "cargo": "rust", "java": "java", "mvn": "java",
             "gradle": "java", "psql": "postgresql", "pg_ctl": "postgresql", "gh": "gh", "git": "git"}
+COMMANDS.update({"godot": "godot", "Godot": "godot", "godot4": "godot", "unity": "unity", "Unity": "unity",
+                 "unityhub": "unity", "UnrealEditor": "unreal", "ue5": "unreal"})
 NOT_FOUND = re.compile(r"(?:command not found:\s*([\w.+-]+))|(?:([\w.+-]+): (?:command )?not found)|"
                        r"(?:'([\w.+-]+)' is not recognized)", re.I)
 APPLE_STUBS = {"/usr/bin/git", "/usr/bin/python3"}     # ask to install Apple's tools instead of answering
@@ -100,6 +112,15 @@ def check_tool(tool: str) -> dict:
     t = CATALOG[tool]
     binary = t.get("win_bin") if system() == "windows" and t.get("win_bin") else t["bin"]
     path = shutil.which(binary)
+    app_path = ""
+    if not path:
+        for candidate in t.get("app_paths", []):
+            matches = list(Path("/").glob(candidate.lstrip("/"))) if "*" in candidate else [Path(candidate)]
+            match = next((p for p in matches if p.exists()), None)
+            if match:
+                app_path = str(match)
+                path = app_path
+                break
     out = {"id": tool, "name": t["name"], "installed": False, "version": "", "path": path or "",
            "ok": False, "state": "missing", "signed_in": None, "detail": ""}
     if not path and t.get("bundled") and Path(t["bundled"]).exists():
@@ -107,6 +128,16 @@ def check_tool(tool: str) -> dict:
         return out
     if not path:
         return out
+    if app_path:
+        plist = Path(app_path) / "Contents" / "Info.plist"
+        if plist.is_file():
+            code, text = _run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", str(plist)])
+            out["installed"] = code == 0
+            out["version"] = text.strip() if code == 0 else ""
+            out["path"] = app_path
+            out.update(ok=out["installed"], state="ready" if out["installed"] else "missing",
+                       detail=t.get("manual", t.get("note", "")))
+            return out
     if system() == "macos" and path in APPLE_STUBS and _run(["xcode-select", "-p"])[0] != 0:
         out["detail"] = "Needs Apple's command line tools. Run: xcode-select --install"
         return out
@@ -189,6 +220,12 @@ class Machine:
         for name, tool in FILES.items():
             if (root / name).is_file():
                 add(tool, name)
+        if (root / "project.godot").is_file():
+            add("godot", "project.godot (Godot project)")
+        if (root / "ProjectSettings" / "ProjectVersion.txt").is_file():
+            add("unity", "ProjectSettings/ProjectVersion.txt (Unity project)")
+        if list(root.glob("*.uproject")):
+            add("unreal", "*.uproject (Unreal project)")
         contract = root / "product.json"
         if contract.is_file():
             try:
@@ -262,7 +299,7 @@ class Machine:
             return {"auto": True, "argv": argv, "how": " ".join(argv), "then": t.get("sign_in")}
         if os_name == "linux" and t.get("apt"):
             return {"auto": False, "how": f"sudo apt-get install -y {t['apt']}", "why": "apt needs administrator rights."}
-        return {"auto": False, "how": f"Install {t['name']} from its official website.", "why": ""}
+        return {"auto": False, "how": t.get("manual", f"Install {t['name']} from its official website."), "why": ""}
 
     def allowed(self) -> bool:
         return self.installs_allowed and self.config.get("installs", True) is not False
