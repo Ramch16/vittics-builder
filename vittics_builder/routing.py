@@ -18,7 +18,9 @@ class ModelRouter:
     def select(self, agent, kind, meta):
         config = self.s.raw.get('routing') or {}
         rules = config.get('rules') or {}
-        candidates = rules.get(meta.get('purpose')) or rules.get(agent['role']) or rules.get(kind) or []
+        tier = 'micro_' + meta['micro'] if meta.get('micro') else meta.get('complexity')
+        candidates = (rules.get(tier) or rules.get(meta.get('purpose')) or rules.get(agent['role'])
+                      or rules.get(kind) or [])
         if config.get('enabled', True) is False or not candidates:     # on by default; without a rule, nothing changes
             return agent['model'], 'Assigned agent model'
         if not isinstance(candidates, list) or any(not isinstance(m, str) or not m.strip() for m in candidates):
@@ -31,6 +33,10 @@ class ModelRouter:
         candidates = [m for m in candidates if self.available(m)]
         if not candidates:
             raise RuntimeError('No configured routing candidate is available. Check engine installations and credential bindings.')
+        if tier in ('micro_build','routine'):
+            # Prefer the lower estimated price for comparable evidence, preserving
+            # the configured order for subscription engines with unknown rates.
+            candidates.sort(key=lambda m: sum(price(self.s,m) or (math.inf, math.inf)))
         evidence = {r['model']: r for r in self.summary(kind)}
         if meta.get('signature'):
             evidence.update({r['model']:r for r in self.summary(kind,meta['signature']) if r['evaluated']})

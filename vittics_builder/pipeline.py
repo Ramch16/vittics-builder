@@ -24,14 +24,15 @@ from pathlib import Path
 from .timings import timed_stage
 from .agent import AgentRuntime, RunResult
 from .costs import spent
-from .limits import NAMES, RAISE_BY, SETTINGS, project_limit, raise_limit, reached
+from .limits import TokenBudgetReached, NAMES, RAISE_BY, SETTINGS, project_limit, raise_limit, reached
 from .config import Settings
 from .db import DB, now
 from .org import Org
 from .performance import Performance
 from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
 from .tools import Workspace
-from .validation import CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product
+from . import micro
+from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product
 
 IDEA_STAGES = ["idea", "idea_review", "idea_decision", "plan", "plan_approval"]
 STAGES = [*IDEA_STAGES, "prd", "prd_approval", "architecture", "architecture_approval", "build",
@@ -359,6 +360,10 @@ class Pipeline:
                         + f"or use Resume work (or `vittics-builder run {pid}`).", pid)
             raise PipelineError(f"Work paused: {exc}. Nothing was counted against the team; resume once it is back "
                                 f"with Resume work or `vittics-builder run {pid}`.") from exc
+        except TokenBudgetReached as exc:
+            self.db.run("UPDATE tasks SET status='todo' WHERE project_id=? AND status IN ('in_progress','in_review') AND origin!='stage'", pid)
+            self._attention(pid, str(exc))
+            raise PipelineError(str(exc)) from exc
         except ProjectLimit as exc:
             self._limit_decision(pid, exc.which, exc.used, exc.limit)
             raise
@@ -721,6 +726,20 @@ class Pipeline:
 
     def _prd(self, p: dict) -> None:
         ws = self.workspace(p)
+        frontend = self.org.pick(role='frontend_engineer')
+        if (self.small(p['id']) and not p['feedback'] and not p['source']
+                and self.s.raw.get('micro_apps', True) and micro.eligible(p['brief'])
+                and frontend and frontend['model'].startswith('cli:')
+                and not self.db.one("SELECT 1 FROM tasks WHERE project_id=?", p['id'])):
+            spec = '\n'.join(f'{i}. {c}' for i,c in enumerate(micro.requirements(p['brief']),1))
+            ws.write_file('docs/PRD.md', spec)
+            ws.write_file('docs/DESIGN.md', micro.DESIGN)
+            ws.commit('Capture offline tool scope and visual standards')
+            self.db.log("work","Micro workflow selected for a new offline page. Fixed plan and one implementation ticket.",p['id'])
+            self._approval(p['id'], 'prd', 'ceo', f"Requirements for {p['name']}",
+                           spec + '\n' + micro.DESIGN, {'micro': True, 'file':'docs/PRD.md'})
+            self._stage(p['id'], 'prd_approval', '')
+            return
         pm = self.org.pick(kind="product")
         if not pm:                             # no product staff: the brief is the requirements
             ws.write_file("docs/PRD.md", f"# {p['name']}\n\n{p['brief']}\n")
@@ -823,6 +842,11 @@ class Pipeline:
         ids = sorted({a["role"] for a in self.org.staff(kind="builder")})
         return [self.org.role(r) for r in ids]
 
+    def _micro(self, pid, kind='architecture'):
+        row = self.db.one("SELECT payload FROM approvals WHERE project_id=? AND kind=? "
+                          "AND status='approved' ORDER BY id DESC LIMIT 1", pid, kind)
+        return bool(row and json.loads(row['payload']).get('micro') and self.small(pid))
+
     def _architecture(self, p: dict) -> None:
         ws = self.workspace(p)
         architect = self.org.pick(kind="planner")
@@ -854,8 +878,12 @@ class Pipeline:
                                          "submit the build plan.", reporter=self.s.cto_name,
                                          handoff="Product and Design (approved requirements)")
         meta = {"builder_roles": [r["id"] for r in roles], "ticket_id": arch_ticket}
-        self.db.log("work", f"{architect['name']} is designing the system.", p["id"], actor=architect["name"])
-        res = self.runtime.run(architect, ask, ws, project_id=p["id"], meta=meta)
+        compact = self._micro(p['id'], 'prd') and not p['feedback'] and any(r['id']=='frontend_engineer' for r in roles)
+        if compact:
+            res = RunResult(completed=True, plan=[micro.scaffold(ws,p)])
+        else:
+            self.db.log("work", f"{architect['name']} is designing the system.", p["id"], actor=architect["name"])
+            res = self.runtime.run(architect, ask, ws, project_id=p["id"], meta=meta)
         if not res.plan:
             res = self.runtime.run(architect, "The design is in docs/ARCHITECTURE.md but no plan was submitted. "
                                    f"Read it and call submit_plan now. Roles:\n{role_list}", ws,
@@ -865,7 +893,9 @@ class Pipeline:
 
         try:
             validate_plan(res.plan, {r["id"] for r in roles})
-        except ValueError as exc:
+            if ws.resolve(CONTRACT).is_file():
+                read_contract(ws)
+        except (OSError, ValueError) as exc:
             raise PipelineError(str(exc)) from exc
         self.db.run("DELETE FROM ticket_comments WHERE task_id IN (SELECT id FROM tasks WHERE project_id=? "
                     "AND status!='done' AND origin IN ('plan', 'pipeline'))", p["id"])
@@ -881,6 +911,16 @@ class Pipeline:
             deps = [d for d in (t.get("depends_on") or []) if d in keys and d != t["key"]]
             role = t.get("role") if t.get("role") in valid else roles[0]["id"]
             ts = now()
+            # Reuse one matching, unstarted suggestion. Keep the existing history and scope.
+            matches = self.db.all("SELECT id,description FROM tasks WHERE project_id=? AND origin='agent' "
+                                  "AND status='backlog' AND role=? AND type='task' AND lower(trim(title))=lower(trim(?))",
+                                  p['id'],role,t.get('title',t['key']))
+            if len(matches)==1 and matches[0]['description'].strip()==t.get('description','').strip():
+                tid = matches[0]['id']
+                self.db.run("UPDATE tasks SET key=?,depends_on=?,status='todo',origin='plan',updated_at=? WHERE id=?",
+                            t['key'],json.dumps(deps),ts,tid)
+                note(self.db,tid,architect['name'],'Promoted existing suggestion into the approved plan.')
+                continue
             tid = self.db.run(
                 "INSERT INTO tasks (project_id, key, title, description, role, depends_on, status, reporter, "
                 "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)", p["id"], t["key"], t.get("title", t["key"]),
@@ -898,7 +938,7 @@ class Pipeline:
                        f"Plan ({len(res.plan)} tasks):\n{plan_text}\n\n"
                        f"Acceptance checks ({CONTRACT}):\n{self._read(ws, CONTRACT) or '(none written)'}\n\n"
                        f"{self._read(ws, 'docs/ARCHITECTURE.md')}",
-                       {"agent_ids": [architect["id"]], "file": "docs/ARCHITECTURE.md",
+                       {"micro": compact, "agent_ids": [] if compact else [architect["id"]], "file": "docs/ARCHITECTURE.md",
                         "contract": self._read(ws, CONTRACT) or None})
         self._stage(p["id"], "architecture_approval", "")
 
@@ -981,8 +1021,13 @@ class Pipeline:
                 qa_ticket = self._stage_ticket(p["id"], "stage-release-qa", f"Release QA for {p['name']}", qa,
                                                "Check the whole product against docs/PRD.md and report in docs/QA_REPORT.md.",
                                                handoff="Engineering (all build tickets done)")
-                shots = self._screenshots(p, ws)
-                integration = self.runtime.run(qa, "All build tasks are complete. Check the product as a whole against docs/PRD.md: "
+                if (self._micro(pid) and all(ws.resolve(f).is_file() for f in micro.FILES)
+                        and not self.db.one("SELECT 1 FROM tasks WHERE project_id=? AND origin!='stage' "
+                                            "AND key!='static-ui' AND status='done'",pid)):
+                    integration = self._micro_qa(p, ws, qa, qa_ticket, checked)
+                else:
+                    shots = self._screenshots(p, ws)
+                    integration = self.runtime.run(qa, "All build tasks are complete. Check the product as a whole against docs/PRD.md: "
                                  "install it, run the full test suite and try the main flows. Write what you ran and "
                                  "what you found to docs/QA_REPORT.md, including anything that does not work. "
                                  "If the sole blocker is missing verification access/evidence, set blocker_type to verification and list exact human-assisted steps in notes; do not propose code repairs. "
@@ -1071,6 +1116,43 @@ class Pipeline:
             self._stage(p["id"], "release_approval")
         finally:
             self.releasing.discard(pid)
+
+    def _micro_qa(self, p, ws, qa, ticket, checked):
+        browser = (self.s.raw.get('tools') or {}).get('browser') or {}
+        observations = 'Rendered browser checks unavailable.'
+        if self.s.screenshots and browser.get('enabled') and qa['role'] in browser.get('roles',[]):
+            from .browser import static_layout
+            try:
+                observations = static_layout(ws, browser)
+            except Exception as exc:
+                self.db.log('warn', f'Browser observations unavailable ({type(exc).__name__}).', p['id'])
+        elif self.s.screenshots:
+            self._screenshots(p,ws)
+        self.db.log('work', observations, p['id'])
+        source = '\n'.join(f"--- {f}\n{ws.read_file(f)}" for f in micro.FILES)
+        prompt = ("Independent final QA. Review code, design and test coverage against each numbered requirement. "
+                  "Use host results, report actual defects and missing evidence separately. Never infer screen reader "
+                  "speech from markup. Use blocker_type verification when only evidence is missing. "
+                  "Do not edit files. Submit review with one acceptance entry per number, in order. "
+                  "Include concrete evidence and steps for outstanding checks.\n" + ws.read_file('docs/PRD.md')
+                  + '\n' + ws.read_file('docs/DESIGN.md') + evidence(checked) + '\n' + observations + '\n' + source)
+        review = self.runtime.run(qa, prompt, ws, project_id=p['id'], only_tools={'submit_review'},
+                                  meta={'micro':'qa','purpose':'integration','ticket_id':ticket})
+        if review.completed and review.review:
+            if review.review['verdict'] == 'approve':
+                criteria = {x['criterion'] for x in review.review.get('acceptance', [])}
+                if len(criteria) != len(micro.requirements(p['brief'])):
+                    raise PipelineError('Incomplete independent QA evidence. Resume release review.')
+                # This workflow provides browser observations, never an audio transcript.
+                # Only a human can attest to speech through the existing verification gate.
+                review.review.update(verdict='request_changes', blocker_type='verification',
+                                     notes='Confirm audible screen reader feedback for results and errors.')
+                review.review['acceptance'].append(dict(criterion='Screen reader speech',
+                    status='unverified', evidence='Listen to the result, error and clear announcements.'))
+            ws.write_file('docs/QA_REPORT.md', '# Independent QA\n' + review.review['notes'] + '\n' +
+                          '\n'.join(f"- {c['criterion']} ({c['status']}): {c['evidence']}"
+                                    for c in review.review.get('acceptance',[])))
+        return review
 
     def _screenshots(self, p: dict, ws: Workspace) -> bool:
         """Screenshots of the page (desktop and phone width) for release QA, taken with Chrome or Edge on this computer.
@@ -1312,6 +1394,14 @@ class Pipeline:
     def _claim_batch(self, pid: int) -> list[dict]:
         """Give up to max_parallel ready tickets to distinct free agents. Returns the claimed tickets."""
         ready, busy, batch = self._ready_tasks(pid), set(), []
+        if len(ready) > 1 and self.s.max_parallel > 1:
+            # Within a priority, free the most downstream tickets first.
+            from collections import Counter
+            from .tickets import PRIORITIES
+            dependents = Counter(d for row in self.db.all(
+                "SELECT depends_on FROM tasks WHERE project_id=? AND status='todo'",pid)
+                for d in json.loads(row['depends_on']))
+            ready.sort(key=lambda t: (PRIORITIES.index(t['priority']), -dependents[t['key']]))
         solo = [t for t in ready if t["id"] in self._solo]
         limit = 1 if solo else self.s.max_parallel
         for task in solo[:1] or ready:
@@ -1542,6 +1632,9 @@ class Pipeline:
                     "should own it.")
             meta = {"task_key": task["key"], "ticket_id": task["id"],
                     "skill_context": task["title"] + " " + task["description"] + (" debugging" if task["attempts"] or task["type"] == "bug" else "")}
+            from .review_policy import SENSITIVE
+            meta['complexity'] = ('sensitive' if SENSITIVE.search(meta['skill_context']) or task['attempts']
+                                  else 'routine' if self.small(pid) else 'standard')
             checkpoint = None
             try:
                 saved = json.loads(task["result"] or "{}")
@@ -1565,7 +1658,28 @@ class Pipeline:
                 except PipelineError:
                     self.db.run("UPDATE tasks SET status='todo', updated_at=? WHERE id=?", now(), task['id'])
                     raise
-                res = self.runtime.run(agent, ask, ws, project_id=pid, meta=meta)
+                if (self._micro(pid) and task['key'] == 'static-ui' and not task['attempts']
+                        and not task['feedback'] and not any(ws.resolve(f).exists() for f in micro.FILES)):
+                    meta.update(micro='build', skill_context=p['brief'])
+                    directions = '\n'.join(c['body'] for c in comments if c['author'] in bosses)
+                    directions += '\n' + task['title'] + '\n' + task['description']
+                    res = self.runtime.run(agent, micro.prompt(ws,directions), ws, project_id=pid, meta=meta,
+                                           only_tools=set())
+                    try:
+                        if not res.completed:
+                            raise ValueError('Generation stopped before complete delivery.')
+                        files = micro.unpack(res.text)
+                    except ValueError as exc:
+                        self.db.run("UPDATE tasks SET status='todo',feedback=? WHERE id=?",
+                                    "The compact delivery was incomplete. Implement the approved plan in the workspace.",
+                                    task['id'])
+                        raise PipelineError(str(exc)) from exc
+                    for name, body in files.items():
+                        ws.write_file(name, body)
+                    res.text = 'Delivered local HTML, CSS, production logic and tests.'
+                else:
+                    res = self.runtime.run(agent, ask, ws, project_id=pid, meta=meta)
+                meta.pop('micro', None)
 
             if res.transfer:                    # the agent handed the ticket to another department
                 if ws.changed_files() != "(no uncommitted changes)":
@@ -1616,7 +1730,20 @@ class Pipeline:
             progress.update(context=context, author=agent["id"], approvals={})
             if checkpoint and checkpoint.get("context") == context and checkpoint.get("author") == agent["id"]:
                 progress["approvals"] = checkpoint.get("approvals", {})
-            for check_role in self._checkers(pid, task=task, paths=review_paths):
+            checks = self._checkers(pid, task=task, paths=review_paths)
+            compact = (self._micro(pid) and task['key']=='static-ui' and not task['attempts']
+                       and self.s.review_mode == 'adaptive' and not task['feedback']
+                       and micro.low_risk(ws, review_paths)
+                       and any(c['id']=='code_reviewer' for c in checks) and len(checks)==2)
+            if compact:
+                checks = [c for c in checks if c['id']=='code_reviewer']
+                diff_text = ws.read_file('docs/PRD.md') + '\n' + self._review_diff(ws, review_base, limit=50000)
+                self.db.log('review_policy','Independent code review now, full QA at release for this single ticket.',pid)
+            for check_role in checks:
+                if (self._micro(pid) and check_role['kind']=='qa' and findings and not approved
+                        and self.s.review_mode=='adaptive'):
+                    self.db.log('review_policy','Defect requires a repair. QA will check the corrected revision.',pid)
+                    continue
                 checker = self.org.pick(role=check_role["id"], exclude=agent["id"])
                 review_tools = {}
                 if not checker and check_role["id"] == "qa_engineer" and agent["role"] == "qa_engineer":
@@ -1639,6 +1766,9 @@ class Pipeline:
                     scores.append(prior["score"])
                     self.db.log("work", f"Reused {checker['name']}'s approval for [{task['key']}].", pid)
                     continue
+                if compact:
+                    meta.update(micro='review')
+                    review_tools = dict(only_tools={'submit_review'})
                 source = "qa" if check_role["kind"] == "qa" else "peer"
                 note(self.db, task["id"], agent["name"], f"Handed to {checker['name']}, "
                      f"{where(self.db, check_role['id'])}, for review.", kind="handoff")
@@ -2079,6 +2209,7 @@ class Pipeline:
             label = "Changes with CTO" if p["kind"] == "task" and p["stage"] == "release_approval" else \
                 STAGE_LABELS.get(p["stage"], p["stage"])
             out.append({**p, "stage_label": label, "tasks": tasks,
+                        "micro": p['size']=='small' and self._micro(p['id']),
                         "workspace": str(Path(p["workspace"])),
                         "production": bool(self.production and self.production.configured(p)),
                         "autopilot": p.get("autopilot") or "off",

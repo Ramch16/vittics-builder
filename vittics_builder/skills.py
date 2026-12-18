@@ -27,6 +27,21 @@ HEADER = re.compile(r"^---\s*\n(.*?)\n---\s*\n(.*)$", re.S)
 
 # Original, short task guidance. Only the first applicable guide enters a prompt.
 TASK_GUIDES = (
+    (r"\b(brand|typography|art direction|visual design|landing page|polished)\b", "Visual composition",
+     "Choose an original motif suited to the audience. Establish a type scale, deliberate negative space and one "
+     "accent. Check small screens, both color schemes and empty, loading and error states."),
+    (r"\b(accessibility|a11y|screen reader|wcag)\b", "Accessible interactions",
+     "Check keyboard order, visible focus, labels, contrast, reduced motion and zoom. Distinguish DOM evidence "
+     "from spoken output. Record untested assistive technology checks explicitly."),
+    (r"\b(chart|dashboard|visualization|analytics)\b", "Data visualization",
+     "Start with the decision the viewer needs to make. Label units and dates, avoid color-only categories, "
+     "show missing values honestly, and include an accessible tabular alternative."),
+    (r"\b(api|endpoint|webhook)\b", "Service boundaries",
+     "Verify authorization, input validation, bounded retries and idempotency for mutations. Exercise an invalid "
+     "request, a timeout and a duplicate delivery with local fixtures."),
+    (r"\b(animation|motion|transition)\b", "Motion",
+     "Use short interruptible transitions that explain state changes. Preserve keyboard focus and test the "
+     "reduced-motion equivalent without relying on animation for meaning."),
     (r"\b(debugging|regression|reproduce)\b", "Fault isolation",
      "Use the existing failure output. Locate the first incorrect boundary, reproduce it with the smallest "
      "focused check, then verify the fix. Missing access calls for evidence, not speculative edits."),

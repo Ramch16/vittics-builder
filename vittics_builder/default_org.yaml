@@ -53,6 +53,11 @@ llm:
 swarms:
   auto_staff: false
   capabilities: {}
+# Offline vanilla tools can use a fixed plan with independent code review and release QA.
+micro_apps: true
+# Per-project admission limits, enforced between model calls. Zero means unlimited.
+token_budgets: {project: 0, task: 0, agent: 0}
+# Optional routing.rules keys: micro_build, micro_review, micro_qa, routine, sensitive.
 routing:
   enabled: true             # picks among the models in rules: by reviewed results; no rule, no change
   independent_reviews: false
