@@ -1,4 +1,5 @@
 import json
+import os
 import plistlib
 import subprocess
 from pathlib import Path
@@ -35,7 +36,7 @@ def test_macos_godot_bundle_pins_and_major_boundaries(tmp_path, monkeypatch):
 
 
 def test_godot_cli_probe_and_failure(tmp_path, monkeypatch):
-    binary = executable(tmp_path / "godot4")
+    binary = executable(tmp_path / ("godot4.exe" if os.name == "nt" else "godot4"))
     monkeypatch.setenv("PATH", str(tmp_path))
     def probe(argv, **kwargs):
         assert argv == [str(binary.resolve()), "--version"]
