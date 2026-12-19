@@ -61,6 +61,12 @@ class Previews:
             return None
         health = serve.get("health") if isinstance(serve.get("health"), str) and serve["health"].startswith("/") else "/"
         setup = serve.get("setup") if isinstance(serve.get("setup"), str) else ""
+        # Agents sometimes describe an optional setup step instead of leaving
+        # it empty (for example, "None; use the system Python runtime").
+        # `setup` is executed as a shell command, so prose must never reach
+        # the shell. Treat explicit no-op prose as no setup command.
+        if setup.strip().lower().startswith(("none", "no setup", "not required", "not applicable")):
+            setup = ""
         return {"command": serve["command"], "setup": setup, "health": health}
 
     def available(self, project: dict) -> bool:
