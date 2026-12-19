@@ -698,6 +698,13 @@ class Pipeline:
             raise PipelineError(f"{pm['name']} did not submit a plan. Run the project again to retry.")
         ws.commit(f"Plan of action ({pm['name']})")
         plan = res.dept_plan
+        # A small project has one product outcome, not a miniature company launch.
+        # Keep the plan useful, but do not create speculative legal, marketing,
+        # support, or operations tickets that consume the whole run budget.
+        if self.small(pid):
+            plan["tickets"] = []
+            plan["summary"] = (plan.get("summary") or "").rstrip() + \
+                "\n\nSmall-project policy: extra department tickets are deferred until the owner explicitly requests them."
         listing = "\n".join(f"- {where(self.db, t['role'])}: {t['title']}" + (" (after the build)" if t["after_build"] else "")
                              for t in plan["tickets"]) or "- (no extra department tickets)"
         body = (f"{plan['summary']}\n\nDepartment tickets:\n{listing}\n\n----- docs/PLAN.md -----\n"
@@ -1065,12 +1072,18 @@ class Pipeline:
                                    + ("" if not release_findings else " Release remains blocked pending evidence or demonstrated defect repair."), kind="comment")
             elif not waiver:
                 release_findings.append("No QA agent is staffed to validate the full product.")
+            unstructured_verification = bool(qa and integration.completed and not integration.review
+                and any(word in (integration.text or "").lower() for word in ("browser", "manual", "verification"))
+                and any(word in (integration.text or "").lower() for word in ("blocked", "unavailable", "policy", "unverified", "incomplete")))
             verification_only = bool(release_findings and qa and integration.completed and integration.review
                 and integration.review.get("blocker_type") == "verification"
                 and integration.review.get("verdict") == "request_changes"
                 and integration.review.get("acceptance")
                 and any(c.get("status") == "unverified" for c in integration.review["acceptance"])
                 and not any(c.get("status") == "failed" for c in integration.review["acceptance"]))
+            if unstructured_verification:
+                verification_only = True
+                release_findings.append("Manual verification remains incomplete; the reviewer returned no structured verdict.")
             if verification_only:
                 release_findings.extend(
                     f"Missing check: {c['criterion']} — {c['evidence']}"
