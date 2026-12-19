@@ -74,7 +74,7 @@ def test_projects_need_what_their_files_and_commands_use(co):
 @pytest.mark.parametrize(("marker", "tool"), [
     ("project.godot", "godot"),
     ("ProjectSettings/ProjectVersion.txt", "unity"),
-    ("Orbit. uproject".replace(" ", ""), "unreal"),
+    ("Orbit.uproject", "unreal"),
 ])
 def test_native_game_projects_report_their_editor_requirement(co, marker, tool):
     p = co.pipeline.create_project("Game", "A native game.")

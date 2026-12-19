@@ -389,6 +389,11 @@
   th,td {padding:10px 10px 10px 0}
   .stepper {padding-top:8px}
   .approval-switch {border-radius:20px}
+  .editor-check {border-top:1px solid var(--line);padding-top:14px;margin-top:14px;overflow-wrap:anywhere}
+  .editor-check .row {flex-wrap:wrap;gap:8px}
+  .editor-check p {margin:.4rem 0}
+  .editor-check code {user-select:all}
+  #machine-project {max-width:100%}
   @media(max-width:1180px) {
     .tile {gap:10px;padding:15px 13px}
     .tile-icon {width:34px;height:34px}
@@ -691,7 +696,7 @@
 
       <section class="view" data-view="machine" hidden>
         <div class="page-head"><div><h1>Machine</h1><p>Is this computer ready for the company and its projects? Nothing is installed without your click.</p></div>
-          <div class="actions"><select id="machine-project" style="width:auto"></select><button id="machine-refresh">Check again</button></div></div>
+          <div class="actions"><select id="machine-project" aria-label="Check requirements for" style="width:auto"></select><button id="machine-refresh">Check again</button></div></div>
         <div class="card" id="ai-card"><div class="card-head"><h2>How your agents think</h2><button id="ai-test">Test</button></div>
           <p class="muted" style="margin-top:0">One choice for the whole team. Choosing moves every agent to it, and new hires use it too.</p>
           <div id="ai-options"></div>
@@ -937,31 +942,57 @@ async function refreshState(force) {
 
 
 let operationsLoading = false, operationsData = null;
-let machineData = null, machineAt = 0, machineFor = "";
+let machineData = null, machineAt = 0, machineFor = "", machineRequest = 0;
 const MACHINE_STATE = { ready: ["done", "Ready"], missing: ["fired", "Missing"], outdated: ["probation", "Too old"],
-  not_ready: ["probation", "Not running"], signed_out: ["probation", "Signed out"] };
+  not_ready: ["probation", "Not ready"], incompatible: ["fired", "Incompatible"], signed_out: ["probation", "Signed out"] };
+function editorCheck(t, m) {
+  const [tone, label] = MACHINE_STATE[t.state] || MACHINE_STATE.not_ready;
+  const busy = m.running.includes(t.id);
+  const missing = !t.installed && t.state === "missing";
+  const install = missing && t.install.auto && m.installs_allowed;
+  return `<div class="editor-check">
+    <div class="row"><strong>${esc(t.name)}</strong>
+      <span class="chip ${tone}">${busy ? "Installing…" : label}</span>
+      <span class="muted">${t.needed_by.map(esc).join(" · ")}</span></div>
+    <p>Required <b>${t.required_versions.map(esc).join(", ") || "Any version"}</b>
+      · Detected <b>${esc(t.version || (t.installed ? "Version unknown" : "None"))}</b></p>
+    ${t.path ? `<code>${esc(t.path)}</code>` : ""}
+    ${t.detail ? `<p>${esc(t.detail)}</p>` : ""}
+    ${missing || (!t.ok && !t.install.auto) ? `<p>${esc(t.install.how)}</p>` : ""}
+    ${!t.ok ? `<p class="muted">${esc(t.install.why || "")}</p>` : ""}
+    ${install ? `<button class="primary" data-install="${esc(t.id)}" ${busy ? "disabled" : ""}>Install ${esc(t.name)}</button>` : ""}
+  </div>`;
+}
 async function loadMachine(force) {
-  const pid = $("machine-project").value;
+  const pid = viewId && state.projects.some(p => p.id === viewId) ? String(viewId) : "";
   options($("machine-project"), [["", "Company and all projects"], ...state.projects.map(p => [p.id, p.name])]);
   $("machine-project").value = pid;
   const busy = machineData && machineData.running.length;
   if (!force && pid === machineFor && Date.now() - machineAt < (busy ? 3000 : 20000)) return;
+  const request = ++machineRequest, requestToken = token;
+  if (pid !== machineFor) paint("machine", '<p class="muted" role="status">Checking requirements…</p>');
   machineAt = Date.now(); machineFor = pid;
-  machineData = await api("/api/machine" + (pid ? `?project_id=${pid}` : ""));
-  const m = machineData, s = m.system;
+  const m = await api("/api/machine" + (pid ? `?project_id=${pid}` : ""));
+  if (request !== machineRequest || requestToken !== token) return;
+  machineData = m;
+  const s = m.system, editors = m.tools.filter(t => Array.isArray(t.required_versions));
+  const tools = m.tools.filter(t => !Array.isArray(t.required_versions));
   paint("machine", `
     <div class="card"><div class="card-head"><h2>${m.ready ? "Ready" : "Not ready yet"}</h2><span class="chip ${m.ready ? "done" : "probation"}">${m.tools.filter(t => t.ok).length} of ${m.tools.length} ready</span></div>
       <p class="muted" style="margin:0">${esc(s.os)} ${esc(s.release)} (${esc(s.machine)}) · ${s.cpus} CPUs · ${s.free_disk_gb} GB free ·
         package managers: ${Object.entries(s.managers).filter(([, ok]) => ok).map(([n]) => esc(n)).join(", ") || "none found"}
         ${m.installs_allowed ? "" : " · installing is switched off here"}</p></div>
-    <div class="card"><div style="overflow:auto"><table><thead><tr><th>Tool</th><th>Status</th><th>Version</th><th>Needed by</th><th></th></tr></thead><tbody>
-      ${m.tools.map(t => { const [tone, label] = MACHINE_STATE[t.state]; const busy = m.running.includes(t.id);
+    ${editors.length ? `<div class="card"><h2>Game editors</h2>
+      <p class="muted">This check locates the editor and compares versions. Verify licences, export templates and platform support separately.</p>
+      ${editors.map(t => editorCheck(t, m)).join("")}</div>` : ""}
+    ${tools.length ? `<div class="card"><div style="overflow:auto"><table><thead><tr><th>Tool</th><th>Status</th><th>Version</th><th>Needed by</th><th></th></tr></thead><tbody>
+      ${tools.map(t => { const [tone, label] = MACHINE_STATE[t.state] || MACHINE_STATE.not_ready; const busy = m.running.includes(t.id);
         return `<tr><td><b>${esc(t.name)}</b></td><td><span class="chip ${tone}">${busy ? "Installing…" : label}</span></td><td>${esc(t.version || "—")}</td>
         <td class="muted">${t.needed_by.map(esc).join("<br>")}${t.detail ? `<br><span style="color:var(--text)">${esc(t.detail)}</span>` : ""}</td>
         <td>${t.installed ? "" : t.install.auto && m.installs_allowed
           ? `<button class="primary" data-install="${esc(t.id)}" ${busy ? "disabled" : ""} title="${esc(t.install.how)}">Install</button>`
           : `<code style="white-space:normal">${esc(t.install.how)}</code>${t.install.why ? `<br><span class="muted">${esc(t.install.why)}</span>` : ""}`}</td></tr>`; }).join("")}
-      </tbody></table></div></div>
+      </tbody></table></div></div>` : ""}
     ${m.history.length ? `<div class="card"><h2>Installs</h2>${m.history.map(h => `<div class="ev"><span class="grow"><b>${esc(h.tool)}</b> <span class="chip ${h.status === "installed" ? "done" : h.status === "running" ? "in_review" : "fired"}">${esc(h.status)}</span>
       <span class="muted">· ${esc(h.command)} · ${esc(h.requested_by)} · ${ago(h.started_at)}</span>
       ${h.status === "failed" ? `<pre class="report" style="max-height:8rem;overflow:auto">${esc(h.output.slice(-1500))}</pre>` : ""}</span></div>`).join("")}</div>` : ""}`);
@@ -1000,11 +1031,14 @@ document.addEventListener("click", e => {
     act(async () => { await api("/api/machines/assign", { agent: $("node-agent").value, machine: $("node-target").value || null }); await loadNodes(); });
 });
 $("machine-refresh").onclick = () => act(() => loadMachine(true));
-$("machine-project").onchange = () => act(() => loadMachine(true));
+$("machine-project").onchange = e => {
+  location.hash = e.target.value ? "#/machine/" + e.target.value : "#/machine";
+};
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-install]");
   if (!b) return;
-  const t = machineData.tools.find(x => x.id === b.dataset.install);
+  const t = machineData.tools.find(x => x.id === b.dataset.install && !x.installed && x.state === "missing");
+  if (!t || !t.install.auto || !machineData.installs_allowed) return;
   act(async () => {
     if (!await askAction(`Install ${t.name} on this computer?\n\n${t.install.how}`)) return;
     await api(`/api/machine/install/${encodeURIComponent(t.id)}`, {}); await loadMachine(true); });
@@ -1095,7 +1129,7 @@ const DEPLOY_STAGES = ["deploying", "deploy_approval", "live"];
 const finished = p => p.production ? p.stage === "live" : ["done", "live"].includes(p.stage);
 const KIND = { prd: "Requirements", architecture: "Design and plan", release: "Release", signoff: "Sign-off", escalation: "Escalation",
   feasibility: "Technical sign-off", idea_decision: "Idea decision", plan: "Plan of action", budget: "Budget", hire: "Hiring",
-  hr: "People", contract: "Acceptance checks", release_blocked: "Release blocked", task_review: "Changes review" };
+  hr: "People", contract: "Acceptance checks", release_blocked: "Release blocked", task_review: "Changes review", machine: "Machine setup" };
 
 function paint(id, html) { if (painted[id] !== html) { painted[id] = html; $(id).innerHTML = html; } }
 function badge(id, n) { $(id).hidden = !n; $(id).textContent = n || ""; }
@@ -1150,6 +1184,7 @@ window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); })
 
 function decisionCard(a, me) {
   const mine = a.required_role === me, p = state.projects.find(x => x.id === a.project_id), open = expanded.has(a.id);
+  const editorGate = a.kind === "machine" && JSON.parse(a.payload || "{}").editor_check_required;
   const long = a.summary.length > 220 || a.summary.split("\n").length > 3;
   return `<div class="card decision ${mine ? "" : "other"}">
     <div class="row" style="justify-content:space-between"><span class="kind">${esc(KIND[a.kind] || a.kind)}${p ? ` · <button class="quiet" style="padding:0" data-project="${p.id}">${esc(p.name)}</button>` : ""}</span>
@@ -1159,7 +1194,9 @@ function decisionCard(a, me) {
     ${long ? `<button class="quiet" style="padding:0" data-expand-toggle="${a.id}">${open ? "Show less" : "Read more"}</button>` : ""}
     ${["release", "signoff"].includes(a.kind) && a.project_id ? `<button class="quiet" style="padding:0;margin-left:.8rem" data-review="${a.project_id}">Open product review</button>` : ""}
     ${a.kind === "task_review" ? `<button class="quiet" style="padding:0;margin-left:.8rem" data-changes="${a.project_id}">See the changes</button>` : ""}
-    ${mine ? `<textarea data-draft="${a.id}" style="margin-top:.6rem" rows="2" placeholder="${a.kind === "idea_decision" ? "Your reasons (optional)" : ["hire", "budget", "hr", "strategy", "deploy"].includes(a.kind) ? "Note (optional)" : /^Human verification required/.test(a.title) ? "Your reason. Needed to accept without the human checks, and kept on the release record." : "What should change? Required to send back."}">${esc(drafts[a.id] || "")}</textarea>
+    ${a.kind === "machine" && p ? `<button class="quiet" data-go="machine/${p.id}">Check project setup</button>` : ""}
+    ${mine && editorGate ? `<div class="actions"><button class="primary" data-decide="approved" data-id="${a.id}">Recheck and continue</button></div>`
+      : mine ? `<textarea data-draft="${a.id}" style="margin-top:.6rem" rows="2" placeholder="${a.kind === "idea_decision" ? "Your reasons (optional)" : ["hire", "budget", "hr", "strategy", "deploy"].includes(a.kind) ? "Note (optional)" : /^Human verification required/.test(a.title) ? "Your reason. Needed to accept without the human checks, and kept on the release record." : "What should change? Required to send back."}">${esc(drafts[a.id] || "")}</textarea>
     <div class="actions" style="margin-top:.5rem">
       ${a.kind === "idea_decision" ? `
       <button class="primary" data-decide="approved" data-choice="internal" data-id="${a.id}">Build for internal use</button>
@@ -1305,6 +1342,7 @@ function renderProject() {
         <details class="project-tools"><summary>More actions</summary><div>
         ${me === "ceo" ? `<button data-board-review="${p.id}">Board review</button>` : ""}
         <button data-security-scan="${p.id}">Security scan</button>
+        <button data-go="machine/${p.id}">Check project setup</button>
         ${["idea", "plan", "prd", "architecture", "build"].includes(p.stage) ? `<button data-work="${p.id}" title="Run up to five work cycles; stop at approvals or budget limits">Work 5 cycles</button>` : ""}
         ${built(p) && p.kind !== "task" ? `<button data-feedback="${p.id}">Customer feedback</button>` : ""}
         ${pm ? `<button data-chat="${pm.id}">Message ${esc(pm.name)}</button>` : ""}

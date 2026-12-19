@@ -51,6 +51,7 @@ class AgentRuntime:
         self.router = None
         self.failover = None
         self.nodes = None                   # worker machines (set by Company)
+        self.machine = None                 # editor paths for approved checks
         self.vault = None                   # the project's keys: agents see names only (set by Company)
         self.integrations = None
 
@@ -440,7 +441,7 @@ class AgentRuntime:
                         project_id, actor=agent["name"])
             report = verify_product(ws, vault.env(project_id) if vault else None,
                 (lambda value: vault.redact(project_id, value)) if vault else None,
-                timeout=self.s.check_timeout, record=False, ids=args.get("ids", []))
+                timeout=self.s.check_timeout, record=False, ids=args.get("ids", []), machine=self.machine)
             output = evidence(report) + "\n\nCheck output:\n" + json.dumps(report, indent=2)
             if self.runs and meta.get("run_id"):
                 for offset in range(0, len(output), 3500):

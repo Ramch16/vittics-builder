@@ -534,22 +534,34 @@ def _dispatch(args) -> int:
             except EngineError as exc:
                 print(f"\n{args.test}: {exc}")
     elif args.cmd == "doctor":
-        from .machine import CATALOG
+        from .machine import CATALOG, GAME_TOOLS
         r = co.machine.report(args.project)
         s = r["system"]
         print(f"This computer: {s['os']} {s['release']} ({s['machine']}), {s['cpus']} CPUs, {s['free_disk_gb']} GB free. "
               "Package managers: " + (", ".join(m for m, ok in s["managers"].items() if ok) or "none found"))
-        marks = {"ready": "ok  ", "missing": "MISS", "outdated": "OLD ", "not_ready": "WAIT", "signed_out": "SIGN"}
+        marks = {"ready": "ok  ", "missing": "MISS", "outdated": "OLD ", "not_ready": "WAIT", "signed_out": "SIGN",
+                 "incompatible": "INCOMPATIBLE"}
         for t in r["tools"]:
-            print(f"  {marks[t['state']]} {t['name']:<20} {t['version'] or '-':<10} needed by: {'; '.join(t['needed_by'])[:70]}")
+            game = t["id"] in GAME_TOOLS
+            print(f"  {marks.get(t['state'], 'WAIT')} {t['name']:<20} {t['version'] or '-':<10} needed by: {'; '.join(t['needed_by'])[:70]}")
+            if game:
+                print("       Required version: " + (", ".join(t["required_versions"]) or "any"))
+                if t["path"]:
+                    print(f"       Editor: {t['path']}")
             if t["detail"]:
                 print(f"       {t['detail']}")
-            if not t["installed"]:
+            if game and not t["ok"]:
+                print(f"       {t['install']['how']}")
+                if t["install"].get("why"):
+                    print(f"       {t['install']['why']}")
+            elif not t["installed"]:
                 print(f"       install: {t['install']['how']}" + ("" if t["install"]["auto"] else "   (run it yourself)"))
+        if any(t["id"] in GAME_TOOLS for t in r["tools"]):
+            print("Editor detection does not verify licences, export templates or platform support.")
         print("\nReady." if r["ready"] else "\nNot ready yet.")
         wanted = list(args.install or [])
         if args.missing:
-            wanted += [t["id"] for t in r["tools"] if not t["installed"] and t["install"]["auto"]]
+            wanted += [t["id"] for t in r["tools"] if t["state"] == "missing" and not t["installed"] and t["install"]["auto"]]
         for tool in dict.fromkeys(wanted):
             if tool not in CATALOG:
                 raise OrgError(f"Unknown tool '{tool}'. Known: {', '.join(sorted(CATALOG))}.")

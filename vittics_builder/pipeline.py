@@ -27,6 +27,7 @@ from .costs import spent
 from .limits import TokenBudgetReached, NAMES, RAISE_BY, SETTINGS, project_limit, raise_limit, reached
 from .config import Settings
 from .db import DB, now
+from .machine import GAME_TOOLS, requested_editor
 from .org import Org
 from .performance import Performance
 from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
@@ -95,6 +96,14 @@ REVIEW_BUDGET = ("Review from the changes and check results above. Read another 
 SMALL_PRD = ("This is a small project: keep docs/PRD.md short, with at most 8 acceptance criteria that cover what "
              "the brief asks for. Do not add operational, compliance, backup, deployment, retention or capacity "
              "requirements unless the brief asks for them; list them under exclusions instead.")
+GAME_PLAN = """
+For a native game, declare the selected editor in product.json, for example
+"game_engine":{"id":"godot","version":"4.4"}. Use godot, unity or unreal. Include the version only if known
+(Godot or Unreal major.minor, Unity exact revision). Require the native project files and ignore generated caches.
+Use a finite local check that exercises gameplay and fails on errors. Resolve the executable from the matching
+VITTICS_GODOT, VITTICS_UNITY or VITTICS_UNREAL environment variable in approved checks. Quote paths with spaces.
+Use headless Godot, Unity batch-mode tests, or Unreal automation. Test requested exports separately and document
+templates, SDKs, licences, launch and input checks. Do not install editors or silently substitute a browser game."""
 RECOMMENDATIONS = {"build_internal": "build it for internal use", "build_to_sell": "build it to sell",
                    "park": "park it for now", "drop": "drop it"}
 FEASIBILITY = {"achievable": "achievable", "achievable_with_risks": "achievable, with risks",
@@ -303,8 +312,10 @@ class Pipeline:
     def _task_finish(self, p: dict, ws: Workspace) -> None:
         """A quick task's tickets are done: run its checks, then the CTO reviews the changes."""
         pid, findings, results = p["id"], [], []
-        for command in json.loads(p["checks"] or "[]"):
-            output = ws.run_command(command)
+        commands = json.loads(p["checks"] or "[]")
+        editors = self.machine.editor_env(ws, {}, commands) if self.machine and commands else {}
+        for command in commands:
+            output = ws.run_command(command, extra_env=editors)
             passed = output.splitlines()[0] == "exit code 0"
             results.append(f"{'PASS' if passed else 'FAIL'}  {command}")
             if not passed:
@@ -728,7 +739,7 @@ class Pipeline:
         ws = self.workspace(p)
         frontend = self.org.pick(role='frontend_engineer')
         if (self.small(p['id']) and not p['feedback'] and not p['source']
-                and self.s.raw.get('micro_apps', True) and micro.eligible(p['brief'])
+                and self.s.raw.get('micro_apps', True) and not requested_editor(p['brief']) and micro.eligible(p['brief'])
                 and frontend and frontend['model'].startswith('cli:')
                 and not self.db.one("SELECT 1 FROM tasks WHERE project_id=?", p['id'])):
             spec = '\n'.join(f'{i}. {c}' for i,c in enumerate(micro.requirements(p['brief']),1))
@@ -861,9 +872,15 @@ class Pipeline:
                "Review existing backlog proposals first; consolidate overlapping work into one authoritative plan. Leave superseded proposals in backlog, not scheduled alongside the plan. Finish by calling submit_plan with the build tasks. Assign each task to one of these roles:\n"
                f"{role_list}\nUse only the roles this product needs. Where the team has them, include tasks for "
                "run/deploy setup, automated tests and user documentation.\n" + CONTRACT_GUIDE)
+        native = requested_editor(p["brief"]) or re.search(
+            r"\b(?:native|desktop|console) (?:2d |3d )?game\b", p["brief"], re.I)
+        if native:
+            ask += GAME_PLAN
         if p.get("size") != "small":
             ask += "\n\n" + TICKET_SIZE
-        if p.get("size") == "small":
+        elif native:
+            ask += "\nKeep the plan to one implementation ticket with tests if possible."
+        else:
             ask += ("\n\nThis is a small project: plan as few build tasks as the PRD needs (usually one), "
                     "and keep product.json's checks to installation/build, tests and the main user flow. "
                     "Keep the stack as small as the PRD allows: no packages to install, no test framework, no browser "
@@ -958,6 +975,8 @@ class Pipeline:
 
     def _build(self, p: dict) -> None:
         ws, pid = self.workspace(p), p["id"]
+        if self._machine_gate(pid, editors_only=True):
+            return
         if ws.ensure_ignores(shared=not p["source"]):   # projects from before 0.10.1 committed caches; stop that
             ws.commit("Ignore caches and build output")
         if self.db.one("SELECT 1 FROM approvals WHERE project_id=? AND kind='escalation' AND status='pending'", pid):
@@ -987,6 +1006,9 @@ class Pipeline:
         if stuck:
             raise PipelineError("Tasks cannot start because their dependencies never finish: "
                                 + ", ".join(t["key"] for t in stuck))
+        # The builder may have introduced a marker or changed the required version.
+        if self._machine_gate(pid, editors_only=True):
+            return
         if p["kind"] == "task":
             self._task_finish(p, ws)
             return
@@ -1299,7 +1321,7 @@ class Pipeline:
         source_commit = ws.git('rev-parse', 'HEAD') if record else None
         report = verify_product(ws, vault.env(p["id"]) if vault else None,
                               (lambda text: vault.redact(p["id"], text)) if vault else None,
-                              timeout=self.s.check_timeout, record=record)
+                              timeout=self.s.check_timeout, record=record, machine=self.machine)
         if record:
             report['source_sha256'] = before
             try:
@@ -1615,7 +1637,8 @@ class Pipeline:
                    f"Your task [{task['key']}]: {task['title']}\n{task['description']}\n\n"
                    "Done means: the work is in the workspace, tests exist and pass where they apply, "
                    "and nothing that worked before is broken.\n\n" + DOC_RULES
-                   + ("\n\n" + APPLY_DIRECTION if department not in DOCUMENT_DEPARTMENTS else "")
+                   + ("\n\nUse the native editor's scene and UI system. Run approved gameplay checks and report any missing export prerequisites."
+                      if requested_editor(p["brief"]) else "\n\n" + APPLY_DIRECTION if department not in DOCUMENT_DEPARTMENTS else "")
                    + ("\n\n" + SMALL_BUILD if self.small(pid) else ""))
             if task["feedback"]:
                 ask += f"\n\nYour previous attempt was sent back. Fix these findings:\n{task['feedback']}"
@@ -1854,13 +1877,22 @@ class Pipeline:
         return ("\n\nAutopilot decided these for you:\n"
                 + "\n".join(f"- {a['title']}: {a['feedback'].removeprefix('Approved by autopilot: ')}" for a in decided))
 
-    def _machine_gate(self, pid: int) -> None:
+    def _machine_gate(self, pid: int, editors_only: bool = False) -> bool:
         """Before building: if this computer lacks what the project needs, wait for a person to install it."""
-        missing = self.machine.missing(pid) if self.machine else []
+        missing = self.machine.missing(pid, editors_only=editors_only) if self.machine else []
         if not missing:
-            return
+            return False
+        editors = any(t["id"] in GAME_TOOLS for t in missing)
         lines = []
         for tool in missing:
+            if tool["id"] in GAME_TOOLS:
+                reason = f"{tool['name']} ({', '.join(tool['needed_by'])})"
+                if tool["required_versions"]:
+                    reason += " requires " + ", ".join(tool["required_versions"])
+                detail = tool["detail"] or tool["state"]
+                self.db.log("machine", f"{reason}. {detail}", pid)
+                lines.append(f"- {reason}\n  {detail}\n  {tool['install']['how']}")
+                continue
             self.db.log("machine", f"This computer is missing {tool['name']}, which the project needs "
                         f"({'; '.join(tool['needed_by'])}).", pid)
             how = tool["install"]["how"]
@@ -1868,11 +1900,13 @@ class Pipeline:
                          + (f"Install from Machine, or run: {how}" if tool["install"]["auto"] else f"Run: {how}"))
         p = self.project(pid)
         self._approval(pid, "machine", "cto", f"Prepare this computer for {p['name']}",
-                       "Building needs tools this computer does not have:\n\n" + "\n".join(lines)
-                       + "\n\nInstall them (Machine page or `vittics-builder doctor --missing`), then approve to start "
-                       "building. Approving without installing builds anyway; checks that need them will fail.",
-                       {"missing": [t["id"] for t in missing]})
+                       "Check these tools before building.\n\n" + "\n".join(lines)
+                       + ("\n\nOpen Machine, select this project and set up a compatible editor. Recheck to continue."
+                          if editors else "\n\nInstall missing tools on Machine, then approve to start building. "
+                          "Approving without installing builds anyway. Checks that need these tools will fail."),
+                       {"missing": [t["id"] for t in missing], "editor_check_required": editors})
         self._stage(pid, "machine_check")
+        return True
 
     def co_previews(self, pid: int) -> dict | None:
         previews = getattr(self.production, "co", None) and self.production.co.previews if self.production else None
@@ -1939,6 +1973,11 @@ class Pipeline:
         if autopilot:                       # decided on the CEO's or CTO's behalf, within the level they chose
             who = f"Autopilot for {who}"
         payload = json.loads(a["payload"])
+        if a["kind"] == "machine" and self.machine:
+            pending_editors = self.machine.missing(pid, editors_only=True)
+            if pending_editors:
+                raise PipelineError("Check Machine before continuing. " + " ".join(
+                    f"{t['name']} is {t['state']}. {t['detail']}" for t in pending_editors))
         if a['kind']=='board':
             assessment=self.db.one('SELECT * FROM company_assessments WHERE id=?',payload.get('assessment_id'))
             board_ws=self.workspace(self.project(pid))

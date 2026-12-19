@@ -81,6 +81,23 @@ def test_buttons_work_without_native_dialogs(co, monkeypatch):
                 page.locator('#action-input').fill('test-worker')
                 page.locator('#action-ok').click()
                 expect(page.locator('#machine-pairing')).to_contain_text('test-worker')
+                # A mismatch is a setup issue, even when a working editor is present.
+                editor = {"installed": True, "state": "incompatible", "ok": False, "version": "2022.3.1f1",
+                          "path": "/Applications/Unity Hub/Editor/Unity", "detail": "Editor version mismatch"}
+                monkeypatch.setattr('vittics_builder.game_editors.discover', lambda *args: dict(editor))
+                co.pipeline.workspace(project).write_file('ProjectSettings/ProjectVersion.txt',
+                                                          'm_EditorVersion: 6000.0.27f1\n')
+                page.goto(url + f'/#/project/{project["id"]}')
+                page.locator('#project-view .project-tools summary').click()
+                page.locator('#project-view .project-tools').get_by_text('Check project setup').click()
+                expect(page.locator('#machine-project')).to_have_value(str(project['id']))
+                editor_check = page.locator('#machine .editor-check')
+                for text in ('Incompatible', editor['path'], '6000.0.27f1', '2022.3.1f1', 'Use Unity Hub'):
+                    expect(editor_check).to_contain_text(text)
+                expect(editor_check.locator('[data-install]')).to_have_count(0)
+                editor.update(state='ready', ok=True, version='6000.0.27f1', detail='')
+                page.locator('#machine-refresh').click()
+                expect(editor_check.locator('.chip')).to_have_text('Ready')
                 page.goto(url + f'/#/project/{project["id"]}')
                 ceo_switch = page.get_by_role('switch', name='CEO manual approvals')
                 cto_switch = page.get_by_role('switch', name='CTO manual approvals')

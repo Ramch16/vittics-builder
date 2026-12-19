@@ -98,6 +98,7 @@ class Company:
         self.workers = Workers(self)
         self.production = Production(self)
         self.machine = Machine(self)
+        self.runtime.machine = self.machine
         self._reroot_workspaces()
         self.nodes = Nodes(self)
         self.vault = Vault(self)

@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 
 from .db import now
+from . import game_editors, game_projects
 
 # id: name, binary, version command, minimum version, install recipes, sign-in check and how to sign in.
 # Homebrew names checked with `brew info` (Homebrew 7.0, Oct 2026); npm names with `npm view`.
@@ -50,28 +51,24 @@ CATALOG: dict[str, dict] = {
               "bundled": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"},
     "gemini": {"name": "Gemini CLI", "bin": "gemini", "version": ["gemini", "--version"], "npm": "@google/gemini-cli",
                "sign_in": "gemini, then choose Login with Google", "engine": "gemini"},
-    "godot": {"name": "Godot", "bin": "godot", "version": ["godot", "--version"],
-               "brew": "godot", "winget": "GodotEngine.GodotEngine", "app_paths": ["/Applications/Godot.app"],
-               "note": "Godot exports may also need platform templates installed from the Godot editor."},
-    "unity": {"name": "Unity Hub", "bin": "unityhub", "version": ["unityhub", "--version"],
-               "brew_cask": "unity-hub", "app_paths": ["/Applications/Unity Hub.app"],
-               "manual": "Install Unity Hub from https://unity.com/download and add the editor version required by the project."},
-    "unreal": {"name": "Unreal Engine", "bin": "UnrealEditor", "version": ["UnrealEditor", "-version"],
-                "app_paths": ["/Users/Shared/Epic Games/UE_*/Engine/Binaries/Mac/UnrealEditor.app"],
-                "manual": "Install Unreal Engine from Epic Games Launcher, then confirm the editor path in the project settings."},
+    "godot": {"name": "Godot", "winget": "GodotEngine.GodotEngine",
+              "manual": "Get the matching editor and export templates at https://godotengine.org/download/."},
+    "unity": {"name": "Unity Editor",
+              "manual": "Use Unity Hub (https://unity.com/download) to add the matching Editor and target modules. Check your licence."},
+    "unreal": {"name": "Unreal Engine",
+               "manual": "Install the matching engine in Epic Games Launcher (https://www.unrealengine.com/download). Check the target SDK."},
 }
 CORE = ("git", "python")
 ENGINE_TOOLS = {t["engine"]: tid for tid, t in CATALOG.items() if t.get("engine")}
 FILES = {"package.json": "node", "requirements.txt": "python", "pyproject.toml": "python", "setup.py": "python",
          "Dockerfile": "docker", "docker-compose.yml": "docker", "compose.yaml": "docker", "go.mod": "go",
          "Cargo.toml": "rust", "pom.xml": "java", "build.gradle": "java", "build.gradle.kts": "java"}
-GAME_FILES = {"project.godot": "godot", "ProjectSettings/ProjectVersion.txt": "unity", "*.uproject": "unreal"}
+GAME_TOOLS = ("godot", "unity", "unreal")
+GAME_NAMES = {"godot": "godot", "unity": "unity", "ue5": "unreal", "unreal engine": "unreal"}
 COMMANDS = {"npm": "node", "npx": "node", "node": "node", "pnpm": "node", "yarn": "node",
             "python": "python", "python3": "python", "pytest": "python", "pip": "python", "pip3": "python",
             "uv": "uv", "docker": "docker", "go": "go", "cargo": "rust", "java": "java", "mvn": "java",
             "gradle": "java", "psql": "postgresql", "pg_ctl": "postgresql", "gh": "gh", "git": "git"}
-COMMANDS.update({"godot": "godot", "Godot": "godot", "godot4": "godot", "unity": "unity", "Unity": "unity",
-                 "unityhub": "unity", "UnrealEditor": "unreal", "ue5": "unreal"})
 NOT_FOUND = re.compile(r"(?:command not found:\s*([\w.+-]+))|(?:([\w.+-]+): (?:command )?not found)|"
                        r"(?:'([\w.+-]+)' is not recognized)", re.I)
 APPLE_STUBS = {"/usr/bin/git", "/usr/bin/python3"}     # ask to install Apple's tools instead of answering
@@ -107,20 +104,14 @@ def tokens(command: str) -> set[str]:
     return found
 
 
-def check_tool(tool: str) -> dict:
+def check_tool(tool: str, required: tuple[str, ...] = (), configured: str = "") -> dict:
     """Installed? Which version? Running and signed in, where that can be checked?"""
     t = CATALOG[tool]
+    if tool in GAME_TOOLS:
+        return {"id": tool, "name": t["name"], "signed_in": None, "required_versions": list(required),
+                **game_editors.discover(tool, system(), required, configured)}
     binary = t.get("win_bin") if system() == "windows" and t.get("win_bin") else t["bin"]
     path = shutil.which(binary)
-    app_path = ""
-    if not path:
-        for candidate in t.get("app_paths", []):
-            matches = list(Path("/").glob(candidate.lstrip("/"))) if "*" in candidate else [Path(candidate)]
-            match = next((p for p in matches if p.exists()), None)
-            if match:
-                app_path = str(match)
-                path = app_path
-                break
     out = {"id": tool, "name": t["name"], "installed": False, "version": "", "path": path or "",
            "ok": False, "state": "missing", "signed_in": None, "detail": ""}
     if not path and t.get("bundled") and Path(t["bundled"]).exists():
@@ -128,16 +119,6 @@ def check_tool(tool: str) -> dict:
         return out
     if not path:
         return out
-    if app_path:
-        plist = Path(app_path) / "Contents" / "Info.plist"
-        if plist.is_file():
-            code, text = _run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", str(plist)])
-            out["installed"] = code == 0
-            out["version"] = text.strip() if code == 0 else ""
-            out["path"] = app_path
-            out.update(ok=out["installed"], state="ready" if out["installed"] else "missing",
-                       detail=t.get("manual", t.get("note", "")))
-            return out
     if system() == "macos" and path in APPLE_STUBS and _run(["xcode-select", "-p"])[0] != 0:
         out["detail"] = "Needs Apple's command line tools. Run: xcode-select --install"
         return out
@@ -177,6 +158,56 @@ def check_tool(tool: str) -> dict:
     return out
 
 
+def requested_editor(brief: str) -> str:
+    """Recognize a single explicit editor request. Do not install from prose."""
+    from .sizing import NEGATED
+    text = NEGATED.sub(" ", brief.lower())
+    names = re.findall(r"\b(godot|unity|ue5|unreal engine)\b", text)
+    if "unity" in names and not re.search(r"\b(game|games|editor|2d|3d|c#|vr|ar|platformer|prototype)\b", text):
+        names = [n for n in names if n != "unity"]
+    engines = {GAME_NAMES[name] for name in names}
+    return next(iter(engines)) if len(engines) == 1 else ""
+
+
+def game_requirements(root: Path, contract: dict, commands=()):
+    """(editor, evidence, required version). Never run a command from a project during detection."""
+    yield from game_projects.markers(root)
+    declared = contract.get("game_engine")
+    if isinstance(declared, dict) and declared.get("id") in GAME_TOOLS:
+        version = declared.get("version", "")
+        yield declared["id"], "product.json game_engine", version if isinstance(version, str) else ""
+    for label, command in commands:
+        for tool, word in game_projects.command_tools(command):
+            yield tool, f"{label} runs {word}", ""
+
+
+def project_contract(root: Path) -> dict:
+    path = root / "product.json"
+    try:
+        if not path.is_symlink() and path.is_file():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass  # The acceptance validator reports invalid contracts.
+    return {}
+
+
+def project_commands(project: dict, contract: dict):
+    for key in ("setup", "run"):
+        if isinstance(contract.get(key), str):
+            yield f"product.json {key}", contract[key]
+    checks = contract.get("checks")
+    if isinstance(checks, list):
+        for check in checks:
+            if isinstance(check, dict) and isinstance(check.get("command"), str):
+                yield f"product.json check {check.get('id')}", check["command"]
+    if project["kind"] == "task":
+        for check in json.loads(project["checks"] or "[]"):
+            if isinstance(check, str):
+                yield "task check", check
+
+
 class Machine:
     def __init__(self, company) -> None:
         self.co, self.db, self.s = company, company.db, company.s
@@ -191,6 +222,9 @@ class Machine:
     # ---- what is needed ----------------------------------------------------
     def requirements(self, pid: int | None = None) -> dict[str, list[str]]:
         """tool id -> why it is needed. Company-wide, or for one project."""
+        return self._requirements(pid, {})
+
+    def _requirements(self, pid: int | None, editors: dict) -> dict[str, list[str]]:
         need: dict[str, list[str]] = {}
 
         def add(tool: str, why: str) -> None:
@@ -210,7 +244,7 @@ class Machine:
                         add(ENGINE_TOOLS[engine], f"agents work through {model}")
             users: dict[str, list[str]] = {}
             for p in self.db.all("SELECT id, name FROM projects WHERE stage NOT IN ('dropped','parked') ORDER BY id"):
-                for tool in self.requirements(p["id"]):
+                for tool in self._requirements(p["id"], editors):
                     users.setdefault(tool, []).append(f"P{p['id']} {p['name']}")
             for tool, names in users.items():                 # pick a project for the detailed reasons
                 add(tool, ("project " if len(names) == 1 else "projects ") + ", ".join(names))
@@ -220,47 +254,81 @@ class Machine:
         for name, tool in FILES.items():
             if (root / name).is_file():
                 add(tool, name)
-        if (root / "project.godot").is_file():
-            add("godot", "project.godot (Godot project)")
-        if (root / "ProjectSettings" / "ProjectVersion.txt").is_file():
-            add("unity", "ProjectSettings/ProjectVersion.txt (Unity project)")
-        if list(root.glob("*.uproject")):
-            add("unreal", "*.uproject (Unreal project)")
-        contract = root / "product.json"
-        if contract.is_file():
-            try:
-                data = json.loads(contract.read_text(encoding="utf-8"))
-                commands = [("setup", data.get("setup", ""))] + [(f"check {c.get('id')}", c.get("command", ""))
-                                                                 for c in data.get("checks") or [] if isinstance(c, dict)]
-            except (ValueError, AttributeError):
-                commands = []
-            for label, command in commands:
-                for word in tokens(str(command)):
-                    if word in COMMANDS:
-                        add(COMMANDS[word], f"product.json {label} runs {word}")
+        data = project_contract(root)
+        commands = list(project_commands(project, data))
+        for label, command in commands:
+            for word in tokens(command):
+                if word in COMMANDS:
+                    add(COMMANDS[word], f"{label} runs {word}")
         try:
             prod = self.co.production.config(project)
         except ValueError:                           # a broken production entry is reported when deploying
             prod = None
         for env in (prod or {}).get("environments", []):
             for key in ("deploy", "health", "rollback"):
+                commands.append((f"{env['name']} {key}", env.get(key, "") or ""))
                 for word in tokens(env.get(key, "")):
                     if word in COMMANDS:
                         add(COMMANDS[word], f"{env['name']} {key} runs {word}")
+        versions = {}
+        for tool, reason, version in game_requirements(root, data, commands):
+            add(tool, reason)
+            required = versions.setdefault(tool, set())
+            if version:
+                required.add(version)
+        if not versions and (tool := requested_editor(project["brief"])):
+            add(tool, "project brief")
+            versions[tool] = set()
+        # Different projects may use different versions on the same computer.
+        for tool, required in versions.items():
+            editors.setdefault(tool, {}).setdefault(tuple(sorted(required)), []).append(f"P{pid} {project['name']}")
         return need
 
     # ---- what is here ------------------------------------------------------
-    def check(self, tool: str) -> dict:
+    def check(self, tool: str, required: tuple[str, ...] = ()) -> dict:
+        if tool in GAME_TOOLS:
+            locations = self.config.get("game_editors") or {}
+            path = locations.get(tool) if isinstance(locations, dict) else None
+            return check_tool(tool, required, path if isinstance(path, str) else "")
         return check_tool(tool)
 
-    def report(self, pid: int | None = None) -> dict:
-        need = self.requirements(pid)
+    def editor_env(self, workspace, contract: dict, commands: list[str]) -> dict:
+        """Resolve trusted editor paths on the actual checkout used for a local check."""
+        if workspace.mode == "docker":
+            return {}  # Never pass a host executable into an isolated container.
+        required = {}
+        for tool, _, version in game_requirements(workspace.root, contract, (("check", c) for c in commands)):
+            versions = required.setdefault(tool, set())
+            if version:
+                versions.add(version)
+        env = {}
+        for tool, versions in required.items():
+            status = self.check(tool, tuple(sorted(versions)))
+            if not status["ok"]:
+                raise ValueError(f"{status['name']} is {status['state']}. {status['detail']} Check Machine.")
+            env["VITTICS_" + tool.upper()] = status["path"]
+        return env
+
+    def _tools(self, pid: int | None, editors_only: bool = False) -> list[dict]:
+        editors = {}
+        need = self._requirements(pid, editors)
         tools = []
         for tool in sorted(need, key=lambda x: (x not in CORE, CATALOG[x]["name"].lower())):
-            status = self.check(tool)
-            status["needed_by"] = need[tool]
-            status["install"] = self.recipe(tool)
-            tools.append(status)
+            if editors_only and tool not in GAME_TOOLS:
+                continue
+            for required, projects in editors.get(tool, {(): []}).items():
+                status = self.check(tool, required) if required else self.check(tool)
+                status["needed_by"] = projects if pid is None and projects else need[tool]
+                if tool in GAME_TOOLS and (status["state"] != "missing" or
+                                           (tool == "godot" and any(v.startswith("3.") for v in required))):
+                    status["install"] = self.editor_setup(tool)
+                else:
+                    status["install"] = self.recipe(tool)
+                tools.append(status)
+        return tools
+
+    def report(self, pid: int | None = None) -> dict:
+        tools = self._tools(pid)
         return {"system": self.about(), "tools": tools, "ready": all(t["ok"] for t in tools),
                 "installs_allowed": self.allowed(), "running": sorted(self._running),
                 "history": self.db.all("SELECT * FROM machine_installs ORDER BY id DESC LIMIT 20")}
@@ -273,9 +341,20 @@ class Machine:
                 "cpus": os.cpu_count(), "free_disk_gb": round(free / 1e9, 1), "managers": managers}
 
     # ---- installing --------------------------------------------------------
+    @staticmethod
+    def editor_setup(tool: str) -> dict:
+        return {"auto": False, "how": CATALOG[tool]["manual"],
+                "why": f"Custom path? Set machine.game_editors.{tool} in org.yaml."}
+
     def recipe(self, tool: str) -> dict:
         """How this tool would be installed here: automatically, or a command for you to run."""
         t, os_name = CATALOG[tool], system()
+        if tool in GAME_TOOLS:
+            if tool == "godot" and os_name == "macos" and shutil.which("brew"):
+                return {"auto": True, "argv": ["brew", "install", "--cask", "godot"],
+                        "how": "brew install --cask godot", "why": "Installs the current Godot editor. Check the project version."}
+            if tool != "godot" or os_name != "windows" or not shutil.which("winget"):
+                return self.editor_setup(tool)
         if t.get("npm"):
             if shutil.which("npm"):
                 return {"auto": True, "argv": ["npm", "install", "-g", t["npm"]],
@@ -348,7 +427,7 @@ class Machine:
         hints = []
         for m in NOT_FOUND.finditer(output or ""):
             word = next(g for g in m.groups() if g)
-            tool = COMMANDS.get(word)
+            tool = COMMANDS.get(word) or next((t for t, _ in game_projects.command_tools(word)), None)
             if word == "python" and shutil.which("python3") and not shutil.which("python"):
                 hint = ("`python` is not on this machine, only `python3`: use python3 in product.json, "
                         "or add a python command (e.g. via a virtual environment).")
@@ -360,5 +439,7 @@ class Machine:
                 hints.append(hint)
         return hints
 
-    def missing(self, pid: int) -> list[dict]:
-        return [t for t in self.report(pid)["tools"] if not t["installed"]]
+    def missing(self, pid: int, editors_only: bool = False) -> list[dict]:
+        return [t for t in self._tools(pid, editors_only)
+                if (not t["ok"] and self.s.sandbox_mode != "docker"
+                    if t["id"] in GAME_TOOLS else not t["installed"])]

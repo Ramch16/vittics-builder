@@ -76,6 +76,11 @@ preview:
 # Machine readiness (vittics-builder doctor): installing missing tools always asks first.
 machine:
   installs: true            # false: only report, never install from Vittics Builder
+  # Optional absolute editor paths on this machine. Leave unset for automatic discovery.
+  # game_editors:
+  #   godot: "/Applications/Godot.app"
+  #   unity: "/Applications/Unity/Hub/Editor/6000.0.42f1/Unity.app"
+  #   unreal: "/Users/Shared/Epic Games/UE_5.5/Engine/Binaries/Mac/UnrealEditor.app"
   keep_awake: true          # keep this computer awake while Vittics Builder runs, so agents' work is not frozen
 # Deploy signed-off releases. Without an entry for a project, it stops at "Ready for deployment".
 # Commands run in the product workspace at the release, with {version}, {previous}, {commit} and

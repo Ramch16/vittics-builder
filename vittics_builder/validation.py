@@ -109,6 +109,14 @@ def read_contract(ws: Workspace) -> dict:
     for key in ('name', 'setup', 'run'):
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise ValueError(f'product.json needs a nonempty {key}.')
+    if 'game_engine' in data:
+        from .machine import GAME_TOOLS
+        game = data['game_engine']
+        if (not isinstance(game, dict) or game.get('id') not in GAME_TOOLS
+                or set(game) - {'id', 'version'}
+                or ('version' in game and (not isinstance(game['version'], str)
+                    or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,2}(?:[abfp]\d+)?', game['version'])))):
+            raise ValueError('game_engine needs id godot, unity or unreal and an optional version. Set editor paths in org.yaml.')
     checks = data.get('checks')
     if not isinstance(checks, list) or not 1 <= len(checks) <= 30:
         raise ValueError('product.json needs 1–30 executable acceptance checks.')
@@ -171,11 +179,11 @@ def same_contract(current: str | None, approved: str | None) -> bool:
         return current == approved
     if not isinstance(a, dict) or not isinstance(b, dict):
         return current == approved
-    return all(a.get(k) == b.get(k) for k in ('schema_version', 'name', 'checks', 'serve', 'requirements'))
+    return all(a.get(k) == b.get(k) for k in ('schema_version', 'name', 'checks', 'serve', 'requirements', 'game_engine'))
 
 
 def verify_product(ws: Workspace, env: dict | None = None, redact=None, timeout: int | None = None,
-                   record: bool = True, ids: list[str] | None = None) -> dict:
+                   record: bool = True, ids: list[str] | None = None, machine=None) -> dict:
     """Run the acceptance checks on this computer. `env`: the project's keys; `redact` hides their values before
     anything is saved; `timeout`: seconds per check, which may exceed the agents' command limit; `record`: save
     docs/VERIFICATION.json (not for ticket reviews, whose parallel branches would conflict on it)."""
@@ -190,6 +198,12 @@ def verify_product(ws: Workspace, env: dict | None = None, redact=None, timeout:
             if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or i not in available for i in ids):
                 raise ValueError('Use existing product.json check IDs.')
             contract['checks'] = [c for c in contract['checks'] if c['id'] in ids]
+        if machine:
+            try:
+                editors = machine.editor_env(ws, contract, [c['command'] for c in contract['checks']])
+            except ValueError as exc:
+                raise ToolError(f'Editor check failed: {exc}') from exc
+            env = {**(env or {}), **editors}
         for path in ('README.md', 'docs/OPERATIONS.md'):
             if not ws.resolve(path).is_file() or not ws.resolve(path).read_text(encoding="utf-8").strip():
                 report['errors'].append(f'Missing delivery documentation: {path}')
