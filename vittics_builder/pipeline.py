@@ -32,6 +32,7 @@ from .org import Org
 from .performance import Performance
 from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
 from .tools import Workspace
+from .validation import read_contract
 from . import micro
 from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product
 
@@ -1041,6 +1042,17 @@ class Pipeline:
             if not checked["passed"]:
                 self._release_failure(p, self._check_findings(checked))
                 return
+            # A sellable web product must declare how Vittics can run its
+            # signed-off version. Without this, release appears ready while
+            # Start preview can only fail later with "no serve command".
+            contract = read_contract(ws)
+            if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
+                self._release_failure(
+                    p,
+                    ["Commercial web release is missing product.json serve.command. "
+                     "Declare the preview setup, command, and health path before release approval."],
+                )
+                return
             qa = self.org.pick(kind="qa")
             if waiver:
                 qa = None                      # the same source was already checked; the CTO accepted what only a person can check
@@ -1072,18 +1084,15 @@ class Pipeline:
                                    + ("" if not release_findings else " Release remains blocked pending evidence or demonstrated defect repair."), kind="comment")
             elif not waiver:
                 release_findings.append("No QA agent is staffed to validate the full product.")
-            unstructured_verification = bool(qa and integration.completed and not integration.review
-                and any(word in (integration.text or "").lower() for word in ("browser", "manual", "verification"))
-                and any(word in (integration.text or "").lower() for word in ("blocked", "unavailable", "policy", "unverified", "incomplete")))
+            if qa and not integration.review:
+                raise PipelineError("Release review returned no structured verdict. Work is preserved; "
+                                    "a complete review is required before release. " + (integration.text or ""))
             verification_only = bool(release_findings and qa and integration.completed and integration.review
                 and integration.review.get("blocker_type") == "verification"
                 and integration.review.get("verdict") == "request_changes"
                 and integration.review.get("acceptance")
                 and any(c.get("status") == "unverified" for c in integration.review["acceptance"])
                 and not any(c.get("status") == "failed" for c in integration.review["acceptance"]))
-            if unstructured_verification:
-                verification_only = True
-                release_findings.append("Manual verification remains incomplete; the reviewer returned no structured verdict.")
             if verification_only:
                 release_findings.extend(
                     f"Missing check: {c['criterion']} — {c['evidence']}"
