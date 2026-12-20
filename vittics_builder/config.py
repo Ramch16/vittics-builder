@@ -93,7 +93,9 @@ def load_settings(root: str | os.PathLike | None = None) -> Settings:
     migrate_company(root)
     org_file = root / "org.yaml"
     raw = yaml.safe_load((org_file if org_file.exists() else DEFAULT_ORG).read_text(encoding="utf-8")) or {}
-    budgets = raw.get("token_budgets", {})
+    # Existing companies do not receive updates to the bundled org template.
+    # Apply defaults when absent, while preserving explicitly configured limits.
+    budgets = raw.setdefault("token_budgets", {"project": 40000, "task": 20000, "agent": 12000})
     if not isinstance(budgets, dict) or any(
         key not in ("project", "task", "agent") or type(cap) is not int or cap < 0
         for key, cap in budgets.items()
