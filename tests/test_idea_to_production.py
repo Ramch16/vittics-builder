@@ -45,7 +45,10 @@ def test_final_signoff_only_runs_from_idea_to_signoff(co):
     assert decide_next(co, "ceo")["stage"] == "done"
 
 
-def test_key_decisions_leaves_the_idea_and_plan_to_you(co):
+from commercial_fixture import commercial_builder
+
+
+def test_key_decisions_leaves_the_idea_and_plan_to_you(co, commercial_builder):
     p = co.pipeline.create_project("Notes", "A small notes app.", idea=True)
     co.pipeline.autopilot.set(p["id"], "key", "Niki")
     assert co.pipeline.advance(p["id"])["stage"] == "idea_decision"      # technical sign-off was automatic

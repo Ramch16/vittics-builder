@@ -187,6 +187,7 @@ def test_workers_receive_recorded_approval_despite_stale_files(tmp_path):
 
 
 def test_capacity_during_review_resumes_without_rebuilding(tmp_path, monkeypatch):
+    import pytest
     from vittics_builder.engines import EngineUnavailable
     co = Company(tmp_path, provider=MockProvider(), create=True)
     p = co.pipeline.create_project('Resume', 'A library', size='small')
@@ -233,6 +234,7 @@ def test_release_review_cannot_approve_unverified_acceptance(tmp_path):
 def test_missing_review_verdict_does_not_charge_builder_rework(tmp_path, monkeypatch):
     import pytest
     from vittics_builder.agent import RunResult
+    from vittics_builder.pipeline import PipelineError
     co = Company(tmp_path, provider=MockProvider(), create=True)
     p = co.pipeline.create_project('Review', 'A library', size='small')
     task = co.tickets.create(p['id'], 'Core', 'Build core', 'Lucky', status='todo', role='backend_engineer')
@@ -242,9 +244,11 @@ def test_missing_review_verdict_does_not_charge_builder_rework(tmp_path, monkeyp
             return RunResult(completed=True, text='No structured verdict')
         return original(agent, instructions, workspace, **kw)
     monkeypatch.setattr(co.runtime, 'run', run)
-    co.pipeline._run_task(p, task, co.pipeline.workspace(p))
+    with pytest.raises(PipelineError, match='Review is incomplete'):
+        co.pipeline._run_task(p, task, co.pipeline.workspace(p))
     saved = co.db.one('SELECT * FROM tasks WHERE id=?', task['id'])
-    assert saved['attempts'] <= 2 and saved['status'] in ('in_review', 'in_progress', 'failed')
+    assert saved['attempts'] == 0 and saved['status'] == 'in_review'
+    assert not co.db.one('SELECT 1 FROM reviews WHERE task_id=?', task['id'])
 
 
 def test_parallel_interruption_keeps_candidate_for_review(tmp_path, monkeypatch):

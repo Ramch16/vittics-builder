@@ -32,7 +32,8 @@ from .org import Org
 from .performance import Performance
 from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
 from .tools import Workspace
-from .validation import read_contract
+from .execution import foundation_error
+from collections import Counter
 from . import micro
 from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product, brief_coverage
 
@@ -885,6 +886,15 @@ class Pipeline:
                "Review existing backlog proposals first; consolidate overlapping work into one authoritative plan. Leave superseded proposals in backlog, not scheduled alongside the plan. Finish by calling submit_plan with the build tasks. Assign each task to one of these roles:\n"
                f"{role_list}\nUse only the roles this product needs. Where the team has them, include tasks for "
                "run/deploy setup, automated tests and user documentation.\n" + CONTRACT_GUIDE)
+        ask += ("\nUse the smallest suitable stack. Prefer browser-native code for local tools. "
+                "Separate independent tasks using shared interfaces. Only declare true dependencies. "
+                "For npm ci, generate and commit the complete lockfile on the first ticket. "
+                "Build production assets before preview. Include concrete evidence for each requested flow. "
+                "For timers include a visible and accessible completion alert.")
+        if p.get("purpose") == "commercial":
+            ask += (f"\nThe requested product is commercial. Use {p['name']!r} consistently. "
+                    "Declare a nonempty product.json requirements registry mapped to executable checks. "
+                    "For web products declare serve.command and a health path.")
         native = requested_editor(p["brief"]) or re.search(
             r"\b(?:native|desktop|console) (?:2d |3d )?game\b", p["brief"], re.I)
         if native:
@@ -901,6 +911,8 @@ class Pipeline:
                     "runner (for example `node --test`), put the logic in a plain module the tests can import, and plan "
                     "one build ticket for the app with its unit tests (several tickets cost more: each one re-reads the documents "
                     "and the earlier code). Do not plan a separate end-to-end test ticket.")
+        if p.get("purpose") == "commercial":
+            ask += f"\nUse product name {p['name']!r} in README and product.json. Include requirements and executable checks, and serve.command for web previews."
         if p["feedback"]:
             ask += f"\n\nThe CTO sent the previous design back. Address this:\n{p['feedback']}"
         arch_ticket = self._stage_ticket(p["id"], "stage-architecture", f"Architecture and build plan for {p['name']}",
@@ -999,6 +1011,8 @@ class Pipeline:
             if pid in self._pause_requested or not self._budget_ok(pid) or not self._cycle_available(pid, consume=True):
                 return
             self._check_staffing(pid)
+            if not self._ready_tasks(pid):
+                break
             batch = self._claim_batch(pid)
             if not batch:
                 break
@@ -1051,7 +1065,10 @@ class Pipeline:
             # signed-off version. Without this, release appears ready while
             # Start preview can only fail later with "no serve command".
             contract = read_contract(ws)
-            modern_commercial = p.get("purpose") == "commercial" and bool(contract.get("requirements"))
+            modern_commercial = p.get("purpose") == "commercial"
+            if modern_commercial and not contract.get("requirements"):
+                self._release_failure(p, ["Commercial product.json needs requirements mapped to executable checks."])
+                return
             if modern_commercial and contract.get("name", "").strip().casefold() != p.get("name", "").strip().casefold():
                 self._release_failure(
                     p,
@@ -1075,18 +1092,18 @@ class Pipeline:
                              "Remove stale scaffold documentation and regenerate product-specific documentation."],
                         )
                         return
-                source_files = list(ws.root.glob("src/**/*")) if ws.root.joinpath("src").is_dir() else []
-                if any(f.is_file() and "core ok" in f.read_text(encoding="utf-8", errors="replace").casefold()
-                       for f in source_files):
+                core = ws.resolve("src/core.py")
+                if core.is_file() and 'return "core ok"' in self._read(ws, "src/core.py"):
                     self._release_failure(
                         p,
                         ["Commercial release still contains the generic scaffold marker 'core ok'. "
                          "Replace placeholder implementation with product-specific behavior."],
                     )
                     return
-            # Legacy contracts predate the serve metadata. Modern commercial contracts
-            # (those with a traceable requirements registry) must declare it.
-            if modern_commercial and not isinstance(contract.get("serve"), dict):
+            serve = contract.get("serve")
+            if modern_commercial and not contract.get("game_engine") and (
+                    not isinstance(serve, dict) or not isinstance(serve.get("command"), str)
+                    or not serve["command"].strip()):
                 self._release_failure(
                     p,
                     ["Commercial web release is missing product.json serve.command. "
@@ -1373,7 +1390,7 @@ class Pipeline:
         return False
 
     @timed_stage("acceptance_checks")
-    def _host_checks(self, p: dict, ws: Workspace, record: bool = True) -> dict:
+    def _host_checks(self, p: dict, ws: Workspace, record: bool = True, *, ids=None) -> dict:
         """Run product.json's checks on this computer (not in an agent's sandbox), with the project's keys."""
         vault = getattr(self.runtime, "vault", None)
         current = ws.resolve(CONTRACT)
@@ -1383,7 +1400,7 @@ class Pipeline:
         source_commit = ws.git('rev-parse', 'HEAD') if record else None
         report = verify_product(ws, vault.env(p["id"]) if vault else None,
                               (lambda text: vault.redact(p["id"], text)) if vault else None,
-                              timeout=self.s.check_timeout, record=record, machine=self.machine)
+                              timeout=self.s.check_timeout, record=record, ids=ids, machine=self.machine)
         if record:
             report['source_sha256'] = before
             try:
@@ -1589,11 +1606,10 @@ class Pipeline:
 
     def _check_staffing(self, pid: int) -> None:
         """Ask the department's boss to hire when a role's waiting work outgrows its people."""
-        if self.swarms and self.swarms.scale(pid):
+        demand = Counter(t["role"] for t in self._ready_tasks(pid))
+        if self.swarms and self.swarms.scale(pid, demand):
             return
-        waiting = self.db.all("SELECT role, COUNT(*) AS n FROM tasks WHERE status='todo' AND origin!='stage' "
-                              "GROUP BY role")
-        for row in waiting:
+        for row in (dict(role=role, n=n) for role, n in demand.items()):
             staff = self.org.staff(role=row["role"])
             if not staff or len(staff) >= self.s.max_per_role or row["n"] < self.s.hire_when_waiting * len(staff):
                 continue
@@ -1763,7 +1779,7 @@ class Pipeline:
                         ws.write_file(name, body)
                     res.text = 'Delivered local HTML, CSS, production logic and tests.'
                 else:
-                    res = self.runtime.run(agent, ask, ws, project_id=pid, meta=meta)
+                    res = self.runtime.run(agent, ask + "\nIf using npm ci, generate the complete lockfile using npm install --package-lock-only --ignore-scripts and commit it. Never handwrite a partial lockfile.", ws, project_id=pid, meta=meta)
                 meta.pop('micro', None)
 
             if res.transfer:                    # the agent handed the ticket to another department
@@ -1796,8 +1812,29 @@ class Pipeline:
                 findings.append("Builder did not finish within its turn budget.")
             diff_text = self._review_diff(ws, review_base)
             checked = ""
-            if self.s.review_checks and ws.resolve(CONTRACT).is_file():
-                report = self._host_checks(p, ws, record=False)
+            defect = foundation_error(ws) if not p.get("source") else ""
+            if defect:
+                approved = False
+                findings.append(defect)
+                self.db.log("preflight", defect, pid)
+            elif self.s.review_checks and ws.resolve(CONTRACT).is_file():
+                if task["key"] in {"foundation", "scaffold", "app-shell"}:
+                    try:
+                        ids = [c["id"] for c in read_contract(ws)["checks"]
+                               if re.fullmatch(r"npm\s+ci\s*&&\s*npm\s+run\s+build", c["command"].strip())]
+                    except (ValueError, OSError):
+                        ids = []
+                    report = self._host_checks(p, ws, record=False, ids=ids or None)
+                    for c in report["checks"]:
+                        if ids and not c["passed"] and re.search(r"error TS\d+|npm (?:ERR!|error) code EUSAGE", c["output"]):
+                            defect = f"Fix {c['id']} before review. " + c["output"][-1800:]
+                            if "TS2882" in defect and "vite" in self._read(ws, "package.json"):
+                                defect += " Check vite/client declarations in src/vite-env.d.ts."
+                            approved = False
+                            findings.append(defect)
+                            self.db.log("preflight", defect, pid)
+                else:
+                    report = self._host_checks(p, ws, record=False)
                 checked = ("\n\n" + evidence(report) + "\nA check may fail only because a later ticket has not built "
                            "its part yet: judge this task's part.")
                 note(self.db, task["id"], "Vittics Builder", "Ran the acceptance checks on this computer: "
@@ -1815,7 +1852,7 @@ class Pipeline:
             progress.update(context=context, author=agent["id"], approvals={})
             if checkpoint and checkpoint.get("context") == context and checkpoint.get("author") == agent["id"]:
                 progress["approvals"] = checkpoint.get("approvals", {})
-            checks = self._checkers(pid, task=task, paths=review_paths)
+            checks = [] if defect else self._checkers(pid, task=task, paths=review_paths)
             compact = (self._micro(pid) and task['key']=='static-ui' and not task['attempts']
                        and self.s.review_mode == 'adaptive' and not task['feedback']
                        and micro.low_risk(ws, review_paths)
@@ -1872,11 +1909,8 @@ class Pipeline:
                 if not check.review:
                     self.db.log("warn", f"{checker['name']} gave no verdict on [{task['key']}].", pid)
                     detail = (check.text or "No structured review action was returned.")[-2000:]
-                    # Treat an otherwise completed narrative as a conservative change request so
-                    # one malformed reviewer response cannot strand the whole Standard project.
-                    check.review = {"score": 0, "verdict": "request_changes",
-                                    "notes": f"Reviewer returned no structured verdict. Repair from findings:\n{detail}"}
-                    self.db.log("warn", f"Converted {checker['name']}'s narrative into request_changes for [{task['key']}].", pid)
+                    raise PipelineError(f"{checker['name']} gave no valid verdict: {detail} Review is incomplete; "
+                                        "resume to retry review without charging a builder rework attempt.")
                 if not check.completed:
                     approved = False
                     findings.append(f"{checker['name']} did not complete the review.")
@@ -1903,14 +1937,15 @@ class Pipeline:
                     findings.append(f"{checker['name']} ({check_role['title']}, {rv['score']:.0f}/100): {rv['notes']}")
             if skipped and not scores:           # nobody at all could check it: that is a staffing problem
                 raise PipelineError(f"Review requires an independent {skipped[0]}. Review is incomplete; restore staffing before resuming.")
-            self.perf.evaluate(agent["id"])
-            if res.route_id and self.runtime.router:
+            if not defect:
+                self.perf.evaluate(agent["id"])
+            if not defect and res.route_id and self.runtime.router:
                 self.runtime.router.evaluate(res.route_id, approved, sum(scores) / len(scores) if scores else None, lessons='\n'.join(findings))
             if not approved and self.runtime.memory:
                 self.runtime.memory.remember(
                     f"Task {task['key']} failed review: " + '\n'.join(findings), 'Vittics Builder', pid,
                     category='failure', source=f"ticket:{task['id']};attempt:{task['attempts'] + 1}")
-            if not approved and self.runtime.learning:
+            if not approved and not defect and self.runtime.learning:
                 if not self.small(pid):          # a small project is not worth a new house strategy
                     self.runtime.learning.after_failure(res.route_id, pid)
 
