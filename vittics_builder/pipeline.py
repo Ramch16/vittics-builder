@@ -1067,6 +1067,16 @@ class Pipeline:
                 if findings:
                     self._release_failure(p, findings)
                     return
+                readme = ws.resolve("README.md")
+                if readme.is_file():
+                    readme_text = readme.read_text(encoding="utf-8", errors="replace")
+                    if "demo library" in readme_text.casefold() or p["name"].casefold() not in readme_text.casefold():
+                        self._release_failure(
+                            p,
+                            ["Commercial release README does not identify the approved product. "
+                             "Remove stale scaffold documentation and regenerate product-specific documentation."],
+                        )
+                        return
             if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
                 self._release_failure(
                     p,
