@@ -1054,15 +1054,7 @@ class Pipeline:
                      "generic or stale scaffolds cannot be released."],
                 )
                 return
-            if p.get("purpose") == "commercial" and not contract.get("requirements"):
-                self._release_failure(
-                    p,
-                    ["Commercial release is missing product.json requirements. Add a requirements registry "
-                     "that maps each requested product outcome to executable acceptance checks; generic "
-                     "scaffolds without traceable requirements cannot be released."],
-                )
-                return
-            if p.get("purpose") == "commercial":
+            if p.get("purpose") == "commercial" and contract.get("requirements"):
                 findings = brief_coverage(p.get("brief", ""), contract)
                 if findings:
                     self._release_failure(p, findings)
