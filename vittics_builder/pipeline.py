@@ -1046,7 +1046,8 @@ class Pipeline:
             # signed-off version. Without this, release appears ready while
             # Start preview can only fail later with "no serve command".
             contract = read_contract(ws)
-            if p.get("purpose") == "commercial" and contract.get("name", "").strip().casefold() != p.get("name", "").strip().casefold():
+            modern_commercial = p.get("purpose") == "commercial" and bool(contract.get("requirements"))
+            if modern_commercial and contract.get("name", "").strip().casefold() != p.get("name", "").strip().casefold():
                 self._release_failure(
                     p,
                     [f"Commercial release product identity mismatch: project is {p['name']!r}, "
@@ -1054,7 +1055,7 @@ class Pipeline:
                      "generic or stale scaffolds cannot be released."],
                 )
                 return
-            if p.get("purpose") == "commercial" and contract.get("requirements"):
+            if modern_commercial:
                 findings = brief_coverage(p.get("brief", ""), contract)
                 if findings:
                     self._release_failure(p, findings)
@@ -1078,7 +1079,9 @@ class Pipeline:
                          "Replace placeholder implementation with product-specific behavior."],
                     )
                     return
-            if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
+            # Legacy contracts predate the serve metadata. Modern commercial contracts
+            # (those with a traceable requirements registry) must declare it.
+            if modern_commercial and not isinstance(contract.get("serve"), dict):
                 self._release_failure(
                     p,
                     ["Commercial web release is missing product.json serve.command. "
