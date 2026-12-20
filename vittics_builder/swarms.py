@@ -37,18 +37,16 @@ class Swarms:
                     'ON CONFLICT(project_id,task_id) DO UPDATE SET agent_id=excluded.agent_id, '
                     'assigned_at=excluded.assigned_at', project_id, agent['id'], task_id, now())
 
-    def scale(self, project_id):
+    def scale(self, project_id, demand):
         """Auto-staff only with explicit company configuration, within existing role caps."""
         if self.config.get('auto_staff') is not True:
             return False
         with self._staffing_lock:
-            self._scale(project_id)
+            self._scale(project_id, demand)
         return True
 
-    def _scale(self, project_id):
-        rows = self.db.all("SELECT role, COUNT(*) AS n FROM tasks WHERE project_id=? AND status='todo' "
-                           "AND origin!='stage' AND type!='question' GROUP BY role", project_id)
-        for row in rows:
+    def _scale(self, project_id, demand):
+        for row in (dict(role=role, n=n) for role, n in demand.items()):
             staff = self.org.staff(role=row['role'])
             if not staff:
                 continue

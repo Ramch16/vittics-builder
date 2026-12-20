@@ -59,7 +59,10 @@ def test_lucky_signs_off_before_niki_decides(co):
         co.pipeline.decide(decision["id"], "ceo", "approved", choice="park")
 
 
-def test_build_to_sell_plans_every_department_and_needs_both_signoffs(co):
+from commercial_fixture import commercial_builder
+
+
+def test_build_to_sell_plans_every_department_and_needs_both_signoffs(co, commercial_builder):
     p = decided(co, "commercial")
     project = co.pipeline.project(p["id"])
     assert project["stage"] == "plan_approval" and project["purpose"] == "commercial"
