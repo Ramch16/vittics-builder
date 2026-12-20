@@ -34,7 +34,7 @@ from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
 from .tools import Workspace
 from .validation import read_contract
 from . import micro
-from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product
+from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product, brief_coverage
 
 IDEA_STAGES = ["idea", "idea_review", "idea_decision", "plan", "plan_approval"]
 STAGES = [*IDEA_STAGES, "prd", "prd_approval", "architecture", "architecture_approval", "build",
@@ -1062,6 +1062,11 @@ class Pipeline:
                      "scaffolds without traceable requirements cannot be released."],
                 )
                 return
+            if p.get("purpose") == "commercial":
+                findings = brief_coverage(p.get("brief", ""), contract)
+                if findings:
+                    self._release_failure(p, findings)
+                    return
             if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
                 self._release_failure(
                     p,

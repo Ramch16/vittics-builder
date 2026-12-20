@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import string
 import subprocess
 import platform
 import sys
@@ -13,6 +14,26 @@ from .db import now
 from .tools import ToolError, Workspace
 
 CONTRACT = 'product.json'
+
+_BRIEF_STOPWORDS = {'a', 'an', 'and', 'app', 'application', 'build', 'called', 'commercial', 'create',
+                    'for', 'from', 'help', 'in', 'of', 'production', 'product', 'ready', 'the', 'to', 'with'}
+
+
+def brief_coverage(brief: str, contract: dict) -> list[str]:
+    """Return missing traceability findings for a commercial brief/contract pair."""
+    words = lambda text: {w for w in re.findall(r'[a-z][a-z0-9]{3,}', text.casefold())
+                          if w not in _BRIEF_STOPWORDS}
+    requested = words(brief)
+    described = ' '.join([str(contract.get('name', ''))] + [str(r.get('description', ''))
+                     for r in contract.get('requirements', []) if isinstance(r, dict)])
+    covered = words(described)
+    if not requested:
+        return []
+    overlap = requested & covered
+    if len(overlap) < min(2, len(requested)):
+        return ['Commercial release requirements do not trace back to the project brief. '
+                'Rewrite product.json requirements using concrete terms from the approved brief.']
+    return []
 
 
 def source_fingerprint(ws: Workspace) -> str:
