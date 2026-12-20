@@ -8,7 +8,7 @@ from vittics_builder.pipeline import PipelineError
 from vittics_builder.tools import Workspace
 from vittics_builder.company import Company
 from vittics_builder.llm import MockProvider
-from vittics_builder.validation import evidence, validate_plan, verify_product
+from vittics_builder.validation import brief_coverage, evidence, validate_plan, verify_product
 from test_pipeline import decide_next
 
 
@@ -34,6 +34,18 @@ def test_missing_or_malformed_contract_fails(tmp_path, bad):
     if bad is not None:
         ws.write_file('product.json', json.dumps(bad))
     assert not verify_product(ws)['passed']
+
+
+def test_commercial_traceability_rejects_generic_requirements():
+    contract = {'name': 'InvoiceFlow', 'requirements': [{'description': 'Core behavior'}]}
+    findings = brief_coverage('Create and track client invoices with tax calculations', contract)
+    assert findings and 'trace back' in findings[0]
+
+
+def test_commercial_traceability_accepts_concrete_requirements():
+    contract = {'name': 'InvoiceFlow', 'requirements': [
+        {'description': 'Create and track client invoices with tax calculations'}]}
+    assert brief_coverage('Create and track client invoices with tax calculations', contract) == []
 
 
 def test_verification_checks_documentation_and_command_policy(tmp_path):
