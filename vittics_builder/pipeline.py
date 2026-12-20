@@ -241,6 +241,11 @@ class Pipeline:
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "project"
         path = self.s.workspaces / f"{pid:03d}-{slug}"
         self.db.run("UPDATE projects SET workspace=? WHERE id=?", str(path), pid)
+        # Direct build briefs can explicitly declare a commercial intent. Persist it
+        # immediately so commercial release gates are active from the first cycle.
+        brief_words = brief.casefold()
+        if any(term in brief_words for term in ("commercial", "for sale", "sellable", "monetize", "subscription")):
+            self.db.run("UPDATE projects SET purpose='commercial' WHERE id=?", pid)
         ws = Workspace(path)
         ws.init_repo()
         ws.write_file("BRIEF.md", f"# {name}\n\n{brief}\n")

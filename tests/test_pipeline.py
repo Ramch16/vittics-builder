@@ -24,6 +24,7 @@ def test_brief_to_shipped_product(co):
     assert decide_next(co, "cto")["stage"] == "signoff"
     assert decide_next(co, "ceo")["stage"] == "done"
 
+
     ws = Path(p["workspace"])
     for f in ("docs/PRD.md", "docs/DESIGN.md", "docs/ARCHITECTURE.md", "src/core.py", "tests/test_core.py",
               "docs/QA_REPORT.md", "docs/audits/security_auditor.md", "docs/audits/compliance_officer.md",
@@ -38,9 +39,16 @@ def test_brief_to_shipped_product(co):
     tasks = [t for t in all_tickets if t["origin"] == "plan"]
     assert [t["key"] for t in tasks] == ["core", "extras"]
     assert co.org.agent("Ram")["score"] > 90 and co.org.agent("Sony")["score"] > 90   # scored by the humans
+
+
     assert co.org.agent("Sravani")["score"] > 90                                            # designer shares the CEO gate
     checkers = {r["reviewer"] for r in co.db.all("SELECT reviewer FROM reviews WHERE task_id=?", tasks[0]["id"])}
     assert checkers == {"Pavan", "Badri"}                # standard review: code review and QA on every task
+
+
+def test_direct_commercial_brief_persists_release_intent(co):
+    project = co.pipeline.create_project("Sellable habit tracker", "A commercial web app for sale.")
+    assert project["purpose"] == "commercial"
 
 
 def test_rejection_needs_feedback_and_sends_work_back(co):
