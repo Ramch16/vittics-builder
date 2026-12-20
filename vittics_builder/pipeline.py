@@ -1872,8 +1872,11 @@ class Pipeline:
                 if not check.review:
                     self.db.log("warn", f"{checker['name']} gave no verdict on [{task['key']}].", pid)
                     detail = (check.text or "No structured review action was returned.")[-2000:]
-                    raise PipelineError(f"{checker['name']} gave no valid verdict: {detail} Review is incomplete; "
-                                        "resume to retry review without charging a builder rework attempt.")
+                    # Treat an otherwise completed narrative as a conservative change request so
+                    # one malformed reviewer response cannot strand the whole Standard project.
+                    check.review = {"score": 0, "verdict": "request_changes",
+                                    "notes": f"Reviewer returned no structured verdict. Repair from findings:\n{detail}"}
+                    self.db.log("warn", f"Converted {checker['name']}'s narrative into request_changes for [{task['key']}].", pid)
                 if not check.completed:
                     approved = False
                     findings.append(f"{checker['name']} did not complete the review.")
