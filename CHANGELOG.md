@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.29.2 — 2026-12-19
+- A direct build brief that says commercial, for sale, sellable, monetize or subscription now marks the project commercial from
+  the start, so the commercial release checks apply from the first cycle.
+- Token budgets are applied to existing companies. They stay **off by default** (zero means unlimited): a small web app uses
+  several hundred thousand tokens, so low caps would stop ordinary projects. Set `token_budgets` in org.yaml to opt in.
+- The Python package version now matches the app (it said 0.29.0).
+
+Known: a brief that only mentions "subscription" or "commercial" in passing is treated as commercial.
+
+## 0.29.1 — 2026-12-19
+Commercial releases get stricter checks, so a sellable product cannot ship as a leftover scaffold.
+- A commercial release must declare a preview command (`product.json` `serve`), and the product name in `product.json`
+  must match the project.
+- Requirements must trace back to the approved brief, and scaffold leftovers (a demo README, placeholder code) block release.
+- Older contracts without a requirements registry are left alone.
+- Small projects no longer get speculative marketing, legal, help and operations tickets.
+- Preview setup text such as "None" is no longer run as a shell command.
+- A release review with no structured verdict now stops the run instead of passing.
+
 ## 0.29.0 — 2026-12-19
 Project Desk (a Standard project) spent 19.7M input tokens and three repair allowances, and then stopped because review
 needed a QA Engineer who had not built the work. This release goes after those costs and rebuilds the workspace.

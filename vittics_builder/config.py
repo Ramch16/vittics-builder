@@ -93,9 +93,9 @@ def load_settings(root: str | os.PathLike | None = None) -> Settings:
     migrate_company(root)
     org_file = root / "org.yaml"
     raw = yaml.safe_load((org_file if org_file.exists() else DEFAULT_ORG).read_text(encoding="utf-8")) or {}
-    # Existing companies do not receive updates to the bundled org template.
-    # Apply defaults when absent, while preserving explicitly configured limits.
-    budgets = raw.setdefault("token_budgets", {"project": 40000, "task": 20000, "agent": 12000})
+    # Token caps are opt-in: usage counts input plus output tokens, and a small web app already uses
+    # several hundred thousand. Zero means unlimited. Explicit limits in org.yaml are kept as written.
+    budgets = raw.setdefault("token_budgets", {"project": 0, "task": 0, "agent": 0})
     if not isinstance(budgets, dict) or any(
         key not in ("project", "task", "agent") or type(cap) is not int or cap < 0
         for key, cap in budgets.items()
