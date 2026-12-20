@@ -1046,6 +1046,14 @@ class Pipeline:
             # signed-off version. Without this, release appears ready while
             # Start preview can only fail later with "no serve command".
             contract = read_contract(ws)
+            if p.get("purpose") == "commercial" and contract.get("name", "").strip().casefold() != p.get("name", "").strip().casefold():
+                self._release_failure(
+                    p,
+                    [f"Commercial release product identity mismatch: project is {p['name']!r}, "
+                     f"but product.json declares {contract.get('name')!r}. Rebuild the requested product; "
+                     "generic or stale scaffolds cannot be released."],
+                )
+                return
             if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
                 self._release_failure(
                     p,
