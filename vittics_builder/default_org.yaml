@@ -56,7 +56,9 @@ swarms:
 # Offline vanilla tools can use a fixed plan with independent code review and release QA.
 micro_apps: true
 # Per-project admission limits, enforced between model calls. Zero means unlimited.
-token_budgets: {project: 0, task: 0, agent: 0}
+# Bounded defaults keep small runs predictable. Set a value to 0 only when an
+# organization deliberately wants unlimited usage for that scope.
+token_budgets: {project: 40000, task: 20000, agent: 12000}
 # Optional routing.rules keys: micro_build, micro_review, micro_qa, routine, sensitive.
 routing:
   enabled: true             # picks among the models in rules: by reviewed results; no rule, no change

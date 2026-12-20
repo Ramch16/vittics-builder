@@ -32,6 +32,7 @@ from .org import Org
 from .performance import Performance
 from .tickets import PRIORITY_ORDER, WORK_KINDS, note, ticket_key, where
 from .tools import Workspace
+from .validation import read_contract
 from . import micro
 from .validation import read_contract, CONTRACT, CONTRACT_GUIDE, evidence, same_contract, source_fingerprint, validate_plan, verifier_identity, verify_product
 
@@ -698,6 +699,13 @@ class Pipeline:
             raise PipelineError(f"{pm['name']} did not submit a plan. Run the project again to retry.")
         ws.commit(f"Plan of action ({pm['name']})")
         plan = res.dept_plan
+        # A small project has one product outcome, not a miniature company launch.
+        # Keep the plan useful, but do not create speculative legal, marketing,
+        # support, or operations tickets that consume the whole run budget.
+        if self.small(pid):
+            plan["tickets"] = []
+            plan["summary"] = (plan.get("summary") or "").rstrip() + \
+                "\n\nSmall-project policy: extra department tickets are deferred until the owner explicitly requests them."
         listing = "\n".join(f"- {where(self.db, t['role'])}: {t['title']}" + (" (after the build)" if t["after_build"] else "")
                              for t in plan["tickets"]) or "- (no extra department tickets)"
         body = (f"{plan['summary']}\n\nDepartment tickets:\n{listing}\n\n----- docs/PLAN.md -----\n"
@@ -1034,6 +1042,17 @@ class Pipeline:
             if not checked["passed"]:
                 self._release_failure(p, self._check_findings(checked))
                 return
+            # A sellable web product must declare how Vittics can run its
+            # signed-off version. Without this, release appears ready while
+            # Start preview can only fail later with "no serve command".
+            contract = read_contract(ws)
+            if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
+                self._release_failure(
+                    p,
+                    ["Commercial web release is missing product.json serve.command. "
+                     "Declare the preview setup, command, and health path before release approval."],
+                )
+                return
             qa = self.org.pick(kind="qa")
             if waiver:
                 qa = None                      # the same source was already checked; the CTO accepted what only a person can check
@@ -1065,6 +1084,9 @@ class Pipeline:
                                    + ("" if not release_findings else " Release remains blocked pending evidence or demonstrated defect repair."), kind="comment")
             elif not waiver:
                 release_findings.append("No QA agent is staffed to validate the full product.")
+            if qa and not integration.review:
+                raise PipelineError("Release review returned no structured verdict. Work is preserved; "
+                                    "a complete review is required before release. " + (integration.text or ""))
             verification_only = bool(release_findings and qa and integration.completed and integration.review
                 and integration.review.get("blocker_type") == "verification"
                 and integration.review.get("verdict") == "request_changes"
