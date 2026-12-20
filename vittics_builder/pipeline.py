@@ -1077,6 +1077,15 @@ class Pipeline:
                              "Remove stale scaffold documentation and regenerate product-specific documentation."],
                         )
                         return
+                source_files = list(ws.root.glob("src/**/*")) if ws.root.joinpath("src").is_dir() else []
+                if any(f.is_file() and "core ok" in f.read_text(encoding="utf-8", errors="replace").casefold()
+                       for f in source_files):
+                    self._release_failure(
+                        p,
+                        ["Commercial release still contains the generic scaffold marker 'core ok'. "
+                         "Replace placeholder implementation with product-specific behavior."],
+                    )
+                    return
             if p.get("purpose") == "commercial" and not isinstance(contract.get("serve"), dict):
                 self._release_failure(
                     p,
